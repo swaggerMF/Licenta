@@ -125,7 +125,7 @@ function App() {
           </div>
         </div>
 
-        <div className="import-controls"><CareLinkPanel landing={!entered} onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'primary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : entered ? 'Importă CSV' : 'Import CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
+        <div className="import-controls"><CareLinkPanel landing={!entered} onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : entered ? 'Importă CSV' : 'Import CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
         {!entered && entries.length > 0 && <button className="text-button entry-continue" onClick={() => setEntered(true)}>Continuă cu datele încărcate</button>}
       </section>
       {error && <div className="error" role="alert">{error}</div>}

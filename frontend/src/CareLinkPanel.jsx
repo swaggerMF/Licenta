@@ -100,7 +100,7 @@ export default function CareLinkPanel({ onEntries, onAuthenticated, landing = fa
   }
 
   return <>
-    <button className={landing ? 'primary-button' : 'secondary-button'} disabled={busy || (active && !status.authenticated)}
+    <button className="primary-button" disabled={busy || (active && !status.authenticated)}
       onClick={() => { setError(''); if (status.authenticated) setOpen(true); else login(); }}>
       {status.authenticated ? 'CareLink · Alege perioada' : busy || status.state === 'connecting' ? 'Se deschide CareLink…' : status.state === 'awaiting_login' ? 'Autentificare în CareLink…' : landing ? 'Login with CareLink' : 'Conectează CareLink'}
     </button>
