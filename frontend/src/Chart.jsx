@@ -1,8 +1,10 @@
-import React, { useId, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
+import { alignTreatmentMarkers } from './analytics.js';
 import { chartSegments, sensorReason } from './data.js';
 
-export default function Chart({ entries, ceiling, compact = false }) {
+export default function Chart({ entries, ceiling, compact = false, endMinute = 1440, treatments = [], activeAt, labelAt }) {
   const [hover, setHover] = useState(null);
+  const markers = useMemo(() => alignTreatmentMarkers(treatments), [treatments]);
   const id = useId().replaceAll(':', '');
   const width = compact ? 220 : 1000;
   const height = compact ? 64 : 398;
@@ -11,8 +13,8 @@ export default function Chart({ entries, ceiling, compact = false }) {
     : { left: 46, right: 20, top: 120, bottom: 34 };
   const innerWidth = width - margin.left - margin.right;
   const innerHeight = height - margin.top - margin.bottom;
-  const x = minute => margin.left + minute / 1440 * innerWidth;
-  const floor = 50;
+  const x = minute => margin.left + minute / endMinute * innerWidth;
+  const floor = 0;
   const y = value => margin.top + (ceiling - value) / (ceiling - floor) * innerHeight;
   const segments = chartSegments(entries);
   const bands = [
@@ -20,14 +22,14 @@ export default function Chart({ entries, ceiling, compact = false }) {
     { name: 'low', top: y(70), bottom: y(floor) },
   ];
   const tooltipWidth = 290;
-  const tooltipX = hover ? Math.max(margin.left, Math.min(width - tooltipWidth - margin.right, x(hover.minute) - tooltipWidth / 2)) : 0;
+  const tooltipX = hover ? Math.max(margin.left, Math.min(width - tooltipWidth - margin.right, x(hover.markerMinute ?? hover.minute) - tooltipWidth / 2)) : 0;
 
   function move(event) {
     // SVG coordinates also account for letterboxing on narrow screens.
     const matrix = event.currentTarget.getScreenCTM();
     if (!matrix) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    const minute = Math.max(0, Math.min(1440, (point.x - margin.left) / innerWidth * 1440));
+    const minute = Math.max(0, Math.min(endMinute, (point.x - margin.left) / innerWidth * endMinute));
     const closest = entries.reduce((best, entry) => !best || Math.abs(entry.minute - minute) < Math.abs(best.minute - minute) ? entry : best, null);
     // In a gap without a CSV record, do not show a distant glucose reading.
     setHover(closest && Math.abs(closest.minute - minute) <= 7.5
@@ -36,9 +38,10 @@ export default function Chart({ entries, ceiling, compact = false }) {
   }
 
   return <div className={compact ? 'mini-chart' : 'daily-chart'}>
-    <svg viewBox={`0 0 ${width} ${height}`} role="img"
-      aria-label="Glicemie pe 24 de ore: linie verde, arie galbenă peste 180 și roșie sub 70 mg/dL; gri pentru date lipsă"
-      onPointerMove={compact ? undefined : move} onPointerLeave={() => setHover(null)}>
+    <svg viewBox={`0 0 ${width} ${height}`} role={compact ? 'img' : 'group'}
+      aria-label="Glicemie în fereastra selectată: linie verde, arie galbenă peste 180 și roșie sub 70 mg/dL; gri pentru date lipsă"
+      onPointerMove={compact ? undefined : move} onPointerLeave={() => setHover(current => current?.kind ? current : null)}
+      onKeyDown={event => { if (event.key === 'Escape') setHover(null); }}>
       <defs>
         <clipPath id={`${id}-plot`}>
           <rect x={margin.left} y={margin.top} width={innerWidth} height={innerHeight} />
@@ -57,10 +60,10 @@ export default function Chart({ entries, ceiling, compact = false }) {
           <line className="threshold-line" style={{ stroke: `var(--reading-${value === 70 ? 'low' : 'high'})` }} x1={margin.left} x2={width - margin.right} y1={y(value)} y2={y(value)} />
           <text className="axis-label threshold-label" style={{ fill: `var(--reading-${value === 70 ? 'low' : 'high'})` }} x={margin.left - 10} y={y(value) + 4} textAnchor="end">{value}</text>
         </g>)}
-        {[0, 4, 8, 12, 16, 20, 24].map(hour => <text className="axis-label" key={hour} x={x(hour * 60)} y={height - 8} textAnchor="middle">{String(hour).padStart(2, '0')}:00</text>)}
+        {Array.from({ length: 7 }, (_, i) => i * endMinute / 360).map(hour => <text className="axis-label" key={hour} x={x(hour * 60)} y={height - 8} textAnchor="middle">{labelAt ? labelAt(hour * 60) : `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round(hour % 1 * 60)).padStart(2, '0')}`}</text>)}
       </>}
       {entries.filter(entry => entry.bg === null).map((entry, index) => <rect key={`missing-${index}`}
-        x={x(Math.max(0, entry.minute - 2.5))} y={margin.top} width={Math.max(1, innerWidth * Math.min(5, 1440 - entry.minute) / 1440)} height={innerHeight}
+        x={x(Math.max(0, entry.minute - 2.5))} y={margin.top} width={Math.max(1, innerWidth * Math.min(5, endMinute - entry.minute) / endMinute)} height={innerHeight}
         fill="#87938d" opacity="0.1"><title>{entry.time} · Fără glicemie · {sensorReason(entry)}</title></rect>)}
       <g clipPath={`url(#${id}-plot)`}>{segments.map((segment, index) => {
         const points = segment.map(entry => `${x(entry.minute)},${y(entry.bg)}`).join(' ');
@@ -75,14 +78,33 @@ export default function Chart({ entries, ceiling, compact = false }) {
           {segment.length === 1 && <circle cx={x(segment[0].minute)} cy={y(segment[0].bg)} r={compact ? 1.7 : 3} fill="var(--chart-green)" />}
         </React.Fragment>;
       })}</g>
+      {!compact && markers.map((event, index) => <g key={index}
+        className={`treatment-marker treatment-${event.kind}`}
+        transform={`translate(${x(event.markerMinute ?? event.minute)}, ${event.kind === 'meal' ? height - margin.bottom - 14 : margin.top + 14})`}
+        tabIndex="0" role="button" aria-pressed={hover === event}
+        aria-label={`${event.kind === 'meal' ? 'Masă' : 'Insulină'} la ${event.time}`}
+        onPointerMove={pointer => pointer.stopPropagation()}
+        onClick={() => setHover(event)}
+        onKeyDown={key => { if (key.key === 'Enter' || key.key === ' ') { key.preventDefault(); setHover(event); } }}>
+        <rect className="treatment-marker-bg" x="-14" y="-14" width="28" height="28" rx="9" />
+        <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
+          {event.kind === 'meal' ? <>
+            <path d="M-7 -7v5a3 3 0 0 0 6 0v-5M-4 -7V8M6 -7C2 -5 2 1 6 1M6 -7V8" />
+          </> : <>
+            <path d="M-3 -8h6v3h-6zM-2 -5v3l-3 3v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V1L2 -2v-3M-5 2H5M0 3v3M-1.5 4.5h3" />
+          </>}
+        </g>
+      </g>)}
       {hover && !compact && <g className="chart-hover" pointerEvents="none">
-        <line className="hover-line" x1={x(hover.minute)} x2={x(hover.minute)} y1="106" y2={height - margin.bottom} />
-        {hover.bg !== null && hover.bg >= floor && <circle cx={x(hover.minute)} cy={y(hover.bg)} r="5" fill="var(--chart-green)" stroke="var(--surface)" strokeWidth="2" />}
+        {!hover.kind && <line className="hover-line" x1={x(hover.minute)} x2={x(hover.minute)} y1="106" y2={height - margin.bottom} />}
+        {!hover.kind && hover.bg !== null && hover.bg >= floor && <circle cx={x(hover.minute)} cy={y(hover.bg)} r="5" fill="var(--chart-green)" stroke="var(--surface)" strokeWidth="2" />}
         <foreignObject x={tooltipX} y="0" width={tooltipWidth} height="106">
           <div xmlns="http://www.w3.org/1999/xhtml" className="chart-tooltip" style={{ borderColor: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>
-            <span className="tooltip-time">{hover.time}</span>
-            <strong style={{ color: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>{hover.bg === null ? 'Fără glicemie' : `${hover.bg} mg/dL`}</strong>
-            {(hover.bg === null || hover.event !== 'NONE') && <span className="tooltip-reason">{sensorReason(hover)}</span>}
+            <span className="tooltip-time">{labelAt ? labelAt(hover.minute) : hover.time}</span>
+            <strong style={{ color: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>{hover.kind === 'meal' ? `${hover.carbs} g glucide` : hover.kind === 'insulin' ? `${hover.units} U insulină` : hover.bg === null ? 'Fără glicemie' : `${hover.bg} mg/dL`}</strong>
+            {!hover.kind && activeAt && <span className="tooltip-reason">Insulină activă teoretică: {activeAt(hover.minute)?.toFixed(2) ?? '—'} U</span>}
+            {hover.kind && <span className="tooltip-reason">{hover.kind === 'meal' ? 'Masă înregistrată' : 'Bolus administrat'}</span>}
+            {!hover.kind && (hover.bg === null || hover.event !== 'NONE') && <span className="tooltip-reason">{sensorReason(hover)}</span>}
           </div>
         </foreignObject>
       </g>}

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { groupDays, mergeEntries, sensorReason, stats } from './data.js';
-import Chart from './Chart.jsx';
+import { groupDays, mergeEntries, stats } from './data.js';
+import { Settings, Explanations } from './Settings.jsx';
+import { RangeSummary, DayInsights } from './Insights.jsx';
 import CareLinkPanel from './CareLinkPanel.jsx';
 import TedMascot from './TedMascot.jsx';
 import { carelinkRequest } from './carelink-api.js';
@@ -15,6 +16,20 @@ const monthLabel = date => date.toLocaleDateString('ro-RO', { month: 'long', yea
 const dayLabel = key => localDate(key).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 function App() {
+  const readPage = () => ['setari', 'explicatii'].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'dashboard';
+  const [page, setPage] = useState(readPage);
+  const [hours, setHours] = useState(() => { try { return localStorage.getItem('ted-insulin-hours') || ''; } catch { return ''; } });
+  const [storageError, setStorageError] = useState(false);
+  useEffect(() => {
+    const change = () => setPage(readPage());
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, []);
+  function changeHours(value) {
+    setHours(value);
+    try { localStorage.setItem('ted-insulin-hours', value); setStorageError(false); }
+    catch { setStorageError(true); }
+  }
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light');
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -44,11 +59,7 @@ function App() {
   }, [selected, month]);
   const days = useMemo(() => groupDays(entries), [entries]);
   const keys = useMemo(() => [...days.keys()].sort(), [days]);
-  const monthPrefix = dateKey(month).slice(0, 7);
-  const monthEntries = useMemo(() => entries.filter(entry => entry.date.startsWith(monthPrefix)), [entries, monthPrefix]);
-  const monthStats = useMemo(() => stats(monthEntries), [monthEntries]);
   const selectedEntries = days.get(selected) || EMPTY;
-  const selectedStats = useMemo(() => stats(selectedEntries), [selectedEntries]);
   const ceiling = useMemo(() => Math.max(400, Math.ceil(entries.reduce((max, entry) => Math.max(max, entry.bg ?? 0), 0) / 100) * 100), [entries]);
 
   function loadEntries(data, { focus = true, focusDate } = {}) {
@@ -128,16 +139,22 @@ function App() {
         <div className="import-controls"><CareLinkPanel landing={!entered} onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : entered ? 'Importă CSV' : 'Import CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
         {!entered && entries.length > 0 && <button className="text-button entry-continue" onClick={() => setEntered(true)}>Continuă cu datele încărcate</button>}
       </section>
+      {entered && <nav className="dashboard-nav" aria-label="Navigare principală">{[['dashboard', 'Dashboard'], ['setari', 'Setări'], ['explicatii', 'Explicații']].map(([key, label]) => <a key={key} href={`#${key}`} aria-current={page === key ? 'page' : undefined}>{label}</a>)}</nav>}
+      {entered && page === 'setari' && <Settings hours={hours} onHoursChange={changeHours} storageError={storageError} />}
+      {entered && page === 'explicatii' && <Explanations />}
+      <div hidden={entered && page !== 'dashboard'}>
       {error && <div className="error" role="alert">{error}</div>}
       {entered && (loading ? <div className="empty-state" role="status">Se încarcă măsurătorile…</div> : !entries.length ? <div className="empty-state"><h2>Alege perioada din CareLink.</h2><p>Deschide „CareLink · Alege perioada” sau importă un CSV.</p></div> : <>
-        <section className="overview" aria-label="Rezumatul lunii afișate">
-          <div><span>Media lunii</span><strong>{monthStats?.mean ?? '—'} <small>mg/dL</small></strong></div>
-          <div><span>Valoare minimă</span><strong>{monthStats?.min ?? '—'} <small>mg/dL</small></strong></div>
-          <div><span>Valoare maximă</span><strong>{monthStats?.max ?? '—'} <small>mg/dL</small></strong></div>
-          <div><span>Zile cu măsurători</span><strong>{keys.filter(key => key.startsWith(monthPrefix) && stats(days.get(key))).length} <small>/ {length} zile</small></strong></div>
+        <div className="dashboard-layout">
+          <div className="dashboard-primary">
+        <section className="detail-panel day-focus" aria-label="Detaliile zilei selectate">
+          <div className="panel-heading"><div><h2 className="selected-title">{dayLabel(selected)}</h2></div><div className="day-navigation"><button className="icon-button" disabled={!previousDay} aria-label="Ziua precedentă cu date" onClick={() => selectDay(previousDay)}>‹</button><span>{selectedIndex >= 0 ? `${selectedIndex + 1} / ${keys.length}` : 'Fără date'}</span><button className="icon-button" disabled={!nextDay} aria-label="Ziua următoare cu date" onClick={() => selectDay(nextDay)}>›</button></div></div>
+          {selectedEntries.length ? <><DayInsights key={selected} entries={entries} selected={selected} ceiling={ceiling} hours={hours} /></> : <div className="empty-day">Nu există măsurători pentru această zi. Selectează o zi marcată în calendar.</div>}
         </section>
+          </div>
+          <aside className="dashboard-sidebar" aria-label="Calendar și tendințe">
         <section className="calendar-panel" id="calendar" aria-label="Calendar glicemic">
-          <div className="panel-heading"><div className="month-title"><h2>{monthLabel(month)}</h2></div><div className="month-navigation"><button className="text-button" onClick={() => selectDay(keys.at(-1))}>Ultima zi cu date</button><button className="icon-button" aria-label="Luna precedentă" onClick={() => changeMonth(-1)}>‹</button><button className="icon-button" aria-label="Luna următoare" onClick={() => changeMonth(1)}>›</button></div></div>
+          <div className="panel-heading"><div className="month-title"><h2>{monthLabel(month)}</h2></div><div className="month-navigation"><button className="icon-button" aria-label="Luna precedentă" onClick={() => changeMonth(-1)}>‹</button><button className="icon-button" aria-label="Luna următoare" onClick={() => changeMonth(1)}>›</button></div></div>
           <div className="weekdays">{WEEKDAYS.map(day => <span key={day}>{day}</span>)}</div>
           <div className="calendar-grid">
             {Array.from({ length: cellCount }, (_, index) => {
@@ -148,18 +165,18 @@ function App() {
               const summary = stats(readings);
               return <button key={key} className={`day-cell ${currentMonth ? '' : 'outside'} ${selected === key ? 'selected' : ''} ${summary ? 'has-data' : ''}`} onClick={() => selectDay(key)} aria-pressed={selected === key} aria-label={`${dayLabel(key)}, ${summary ? `media ${summary.mean} mg/dL` : 'fără date'}`}>
                 <div className="day-header"><span className="day-number">{date.getDate()}</span>{summary && <span className="reading-dot" />}</div>
-                {summary ? <><Chart entries={readings} ceiling={ceiling} compact /><span className="day-mean">{summary.mean} <small>mg/dL</small></span></> : <span className="no-data">{readings.length ? sensorReason(readings[0]) : 'Fără date'}</span>}
+
               </button>;
             })}
           </div>
-          <div className="calendar-footer"><div className="chart-legend"><span><i style={{ background: 'var(--chart-green)' }} />70–180</span><span><i style={{ background: 'var(--reading-high)' }} />Peste 180</span><span><i style={{ background: 'var(--reading-low)' }} />Sub 70</span><span><i style={{ background: 'var(--reading-missing)' }} />Date lipsă</span></div></div>
+          <div className="calendar-footer"><button className="text-button" onClick={() => selectDay(keys.at(-1))}>Ultima zi cu date →</button></div>
         </section>
-        <section className="detail-panel" aria-label="Detaliile zilei selectate">
-          <div className="panel-heading"><div><h2 className="selected-title">{dayLabel(selected)}</h2></div><div className="day-navigation"><button className="icon-button" disabled={!previousDay} aria-label="Ziua precedentă cu date" onClick={() => selectDay(previousDay)}>‹</button><span>{selectedIndex >= 0 ? `${selectedIndex + 1} / ${keys.length}` : 'Fără date'}</span><button className="icon-button" disabled={!nextDay} aria-label="Ziua următoare cu date" onClick={() => selectDay(nextDay)}>›</button></div></div>
-          {selectedEntries.length ? <><div className="detail-summary"><span>Medie <strong>{selectedStats?.mean ?? '—'} mg/dL</strong></span><span>Minim <strong>{selectedStats?.min ?? '—'}</strong></span><span>Maxim <strong>{selectedStats?.max ?? '—'}</strong></span></div><p className="chart-unit">Glicemie (mg/dL)</p><Chart key={selected} entries={selectedEntries} ceiling={ceiling} /></> : <div className="empty-day">Nu există măsurători pentru această zi. Selectează o zi marcată în calendar.</div>}
-        </section>
+            <RangeSummary entries={entries} selected={selected} />
+          </aside>
+        </div>
 
       </>)}
+      </div>
     </main>
   </div>;
 }

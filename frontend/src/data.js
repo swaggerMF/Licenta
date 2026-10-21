@@ -1,3 +1,4 @@
+import { isAutomaticInsulinTotal, parseTreatments } from './analytics.js';
 // Calendar dates stay in the CSV's local time, without timezone conversion.
 export function parseCsv(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
@@ -19,7 +20,7 @@ export function parseCsv(text) {
     entries.push({ date: fields[1].replaceAll('/', '-'), time: fields[2], bg, event: fields[51] || 'NONE' });
   }
   if (!entries.length) throw new Error('Nu au fost găsite măsurători valide în secțiunea Sensor.');
-  return entries;
+  return [...entries, ...parseTreatments(text)];
 }
 
 // Overlapping exports describe the same reading by local timestamp and sensor event.
@@ -27,7 +28,8 @@ export function mergeEntries(current, incoming) {
   const readings = new Map();
   for (const batch of [current, incoming]) {
     for (const entry of batch) {
-      const key = JSON.stringify([entry.date, entry.time, entry.event || 'NONE']);
+      if (isAutomaticInsulinTotal(entry)) continue;
+      const key = JSON.stringify([entry.date, entry.time, entry.event || 'NONE', entry.kind || '', entry.kind ? (entry.units ?? entry.carbs) : '']);
       const previous = readings.get(key);
       // A partial export must not erase a glucose value already available.
       if (!previous || entry.bg !== null || previous.bg === null) readings.set(key, entry);
@@ -39,6 +41,7 @@ export function mergeEntries(current, incoming) {
 export function groupDays(entries) {
   const days = new Map();
   for (const entry of entries) {
+    if (entry.kind) continue;
     if (!days.has(entry.date)) days.set(entry.date, []);
     const [h, m, s] = entry.time.split(':').map(Number);
     days.get(entry.date).push({ ...entry, minute: h * 60 + m + s / 60 });
@@ -49,8 +52,8 @@ export function groupDays(entries) {
 
 export function stats(entries) {
   let count = 0, sum = 0, min = Infinity, max = -Infinity;
-  for (const { bg } of entries) {
-    if (bg === null) continue;
+  for (const { bg, kind } of entries) {
+    if (kind || !Number.isFinite(bg) || bg <= 0) continue;
     count++;
     sum += bg;
     min = Math.min(min, bg);

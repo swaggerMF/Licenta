@@ -1,3 +1,4 @@
+import { parseTreatments } from '../src/analytics.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -28,7 +29,7 @@ export async function parseCsvFile(filename) {
   const { stdout } = await exec(parser, [filename, '--json'], { timeout: 30000, maxBuffer: 50 * 1024 * 1024 });
   const entries = JSON.parse(stdout);
   if (!Array.isArray(entries) || !entries.length) throw new Error('CSV-ul nu conține date valide în secțiunea Sensor.');
-  return entries;
+  return [...entries, ...parseTreatments(await readFile(filename, 'utf8'))];
 }
 
 export async function parseCsvText(text) {

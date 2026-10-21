@@ -1,0 +1,64 @@
+import React, { useMemo, useRef, useState } from 'react';
+import Chart from './Chart.jsx';
+import { activeInsulin, isAutomaticInsulinTotal, dayAt, episodes, glucoseReadings, stamp, summary, timeAt } from './analytics.js';
+const DAY = 86400000;
+const format = value => value == null ? '—' : `${value.toFixed(1)}%`;
+function Metrics({ entries }) {
+  const data = summary(entries);
+  return <div className="detail-summary metric-summary"><span>În interval <strong>{format(data?.tir)}</strong></span><span>Variabilitate <strong>{format(data?.cv)}</strong></span><span>Medie <strong>{data ? Math.round(data.mean) : '—'} <small>mg/dL</small></strong></span></div>;
+}
+export function RangeSummary({ entries, selected }) {
+  const [period, setPeriod] = useState('14');
+  const [from, setFrom] = useState(selected);
+  const [to, setTo] = useState(selected);
+  const end = period === 'custom' ? to : selected;
+  const start = period === 'custom' ? from : selected ? dayAt(Date.parse(`${selected}T00:00:00Z`) - (Number(period) - 1) * DAY) : '';
+  const valid = start && end && start <= end;
+  const filtered = useMemo(() => valid ? entries.filter(e => e.date >= start && e.date <= end) : [], [entries, start, end, valid]);
+  return <section className="detail-panel insights"><div className="panel-heading"><h2>Rezumat pe perioadă</h2><label>Perioadă <select value={period} onChange={e => setPeriod(e.target.value)}><option value="14">14 zile</option><option value="90">90 zile</option><option value="custom">Personalizată</option></select></label></div><div className="insight-controls">{period === 'custom' ? <><label>De la <input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>Până la <input type="date" value={to} onChange={e => setTo(e.target.value)} /></label></> : <span>{start} – {end}</span>}</div>{valid ? <><Metrics entries={filtered} /><p className="carelink-help insight-help">{new Set(filtered.filter(e => !e.kind && e.bg > 0).map(e => e.date)).size} / {Math.round((Date.parse(end) - Date.parse(start)) / DAY) + 1} zile cu date</p></> : <p role="alert">Alege un interval valid.</p>}</section>;
+}
+export function DayInsights({ entries, selected, ceiling, hours }) {
+  const [episode, setEpisode] = useState(null);
+  const [windowStart, setWindowStart] = useState('');
+  const [windowEnd, setWindowEnd] = useState('');
+  const dialog = useRef(null);
+  const duration = Number(hours);
+  const validHours = hours !== '' && duration > 0 && duration <= 24;
+  const base = Date.parse(`${selected}T00:00:00Z`);
+  const readings = useMemo(() => glucoseReadings(entries), [entries]);
+  const treatments = useMemo(() => entries.filter(e => e.kind && !isAutomaticInsulinTotal(e)).sort((a, b) => stamp(a) - stamp(b)), [entries]);
+  const daily = readings.filter(e => e.date === selected);
+  const dailyEvents = treatments.filter(e => e.date === selected);
+  const dailyEpisodes = useMemo(() => episodes(readings).filter(e => e.start < base + DAY && e.end >= base), [readings, base]);
+  const position = (items, origin) => items.map(e => ({ ...e, minute: (stamp(e) - origin) / 60000 }));
+  const iob = at => activeInsulin(treatments, at, validHours ? duration : NaN);
+  function openEpisode(item) {
+    setEpisode(item);
+    setWindowStart(new Date(item.start - 90 * 60000).toISOString().slice(0, 16));
+    setWindowEnd(new Date(item.start + 90 * 60000).toISOString().slice(0, 16));
+    dialog.current.showModal();
+  }
+  const start = Date.parse(`${windowStart}Z`), end = Date.parse(`${windowEnd}Z`);
+  const validWindow = Number.isFinite(start) && Number.isFinite(end) && end > start;
+  const windowEvents = validWindow ? treatments.filter(e => stamp(e) >= start && stamp(e) <= end) : [];
+  return <>
+    <Metrics entries={daily} />
+    <Chart entries={position(daily, base)} ceiling={ceiling} treatments={position(dailyEvents, base)} activeAt={minute => iob(base + minute * 60000)} />
+    <section className="daily-episodes" aria-labelledby="daily-episodes-title">
+      <h2 id="daily-episodes-title">Episoadele zilei</h2>
+      {summary(daily) ? <div className="episode-groups">{[['high', 'Hiper'], ['low', 'Hipo']].map(([type, label]) => {
+        const items = dailyEpisodes.filter(e => e.type === type);
+        return <details className="episode-group" name={`episodes-${selected}`} key={type}>
+          <summary><span className={`episode-dot episode-dot-${type}`} aria-hidden="true" /><span>{label}</span><span className="episode-count">{items.length}</span><svg className="episode-chevron" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg></summary>
+          {items.length ? <div className="episode-rows">{items.map(e => <button className="episode-row" key={e.id} onClick={() => openEpisode(e)} aria-label={`${label}, ${timeAt(e.start)} – ${timeAt(e.end)}, deschide detaliile`}>
+            <span className="episode-time">{timeAt(e.start)} – {timeAt(e.end)}</span>
+            <span className="episode-duration">{Math.round((e.end - e.start) / 60000)} min</span>
+            <span className="episode-extreme">{type === 'high' ? e.max : e.min} <small>mg/dL</small></span>
+            <span className="episode-arrow" aria-hidden="true">→</span>
+          </button>)}</div> : <p className="episode-empty">Niciun episod {label.toLowerCase()} în această zi.</p>}
+        </details>;
+      })}</div> : <p className="episode-empty">Nu există date pentru această zi.</p>}
+    </section>
+    <dialog ref={dialog} className="carelink-dialog episode-dialog"><div className="carelink-heading"><h2>{episode?.type === 'high' ? 'Episod de glicemie ridicată' : 'Episod de glicemie scăzută'}</h2><button className="secondary-button" onClick={() => dialog.current.close()}>Închide</button></div>{episode && <><p>Debut: {timeAt(episode.start)} · insulină activă teoretică {iob(episode.start)?.toFixed(2) ?? '—'} U</p><div className="insight-controls"><label>Început fereastră <input type="datetime-local" value={windowStart} onChange={e => setWindowStart(e.target.value)} /></label><label>Sfârșit fereastră <input type="datetime-local" value={windowEnd} onChange={e => setWindowEnd(e.target.value)} /></label></div>{validWindow ? <><Chart key={`${start}-${end}`} entries={position(readings.filter(e => stamp(e) >= start && stamp(e) <= end), start)} ceiling={ceiling} endMinute={(end - start) / 60000} treatments={position(windowEvents, start)} labelAt={minute => `${dayAt(start + minute * 60000).slice(5)} ${timeAt(start + minute * 60000)}`} activeAt={minute => iob(start + minute * 60000)} /></> : <p role="alert">Sfârșitul trebuie să fie după începutul ferestrei.</p>}</>}</dialog>
+  </>;
+}
