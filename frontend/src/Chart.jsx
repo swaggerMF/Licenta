@@ -16,10 +16,10 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
     return () => observer.disconnect();
   }, [compact]);
   const width = compact ? 220 : Math.max(280, measured);
-  const height = compact ? 64 : Math.round(Math.min(398, Math.max(300, width * 0.4)));
+  const height = compact ? 64 : Math.round(Math.min(560, Math.max(340, width * 0.52)));
   const margin = compact
     ? { left: 2, right: 2, top: 3, bottom: 3 }
-    : { left: 46, right: 20, top: 120, bottom: 34 };
+    : { left: 46, right: 20, top: 28, bottom: 34 };
   const innerWidth = width - margin.left - margin.right;
   const innerHeight = height - margin.top - margin.bottom;
   const x = minute => margin.left + minute / endMinute * innerWidth;
@@ -32,7 +32,10 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
   ];
   const tooltipWidth = Math.min(290, innerWidth);
   const tickCount = innerWidth < 420 ? 3 : 6;
-  const tooltipX = hover ? Math.max(margin.left, Math.min(width - tooltipWidth - margin.right, x(hover.markerMinute ?? hover.minute) - tooltipWidth / 2)) : 0;
+  // The tooltip floats beside the guide line, below the insulin marker row, and flips near the right edge.
+  const anchor = hover ? x(hover.markerMinute ?? hover.minute) : 0;
+  const tooltipX = anchor + 14 + tooltipWidth > width - margin.right ? Math.max(margin.left, anchor - 14 - tooltipWidth) : anchor + 14;
+  const tooltipY = margin.top + 36;
 
   function move(event) {
     // SVG coordinates also account for letterboxing on narrow screens.
@@ -59,6 +62,10 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
         {bands.map(band => <clipPath key={band.name} id={`${id}-${band.name}`}>
           <rect x={margin.left} y={band.top} width={innerWidth} height={band.bottom - band.top} />
         </clipPath>)}
+        <linearGradient id={`${id}-fill`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" style={{ stopColor: 'var(--chart-green)', stopOpacity: 0.22 }} />
+          <stop offset="1" style={{ stopColor: 'var(--chart-green)', stopOpacity: 0 }} />
+        </linearGradient>
       </defs>
       {!compact && <>
         <rect x={margin.left} y={y(180)} width={innerWidth} height={y(70) - y(180)} fill="var(--chart-range)" />
@@ -78,13 +85,14 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
       <g clipPath={`url(#${id}-plot)`}>{segments.map((segment, index) => {
         const points = segment.map(entry => `${x(entry.minute)},${y(entry.bg)}`).join(' ');
         return <React.Fragment key={index}>
+          {!compact && segment.length > 1 && <polygon points={`${x(segment[0].minute)},${y(floor)} ${points} ${x(segment.at(-1).minute)},${y(floor)}`} fill={`url(#${id}-fill)`} />}
           {['high', 'low'].map(name => {
             const baseline = y(name === 'high' ? 180 : 70);
             return <polygon key={name} points={`${x(segment[0].minute)},${baseline} ${points} ${x(segment.at(-1).minute)},${baseline}`}
               clipPath={`url(#${id}-${name})`} fill={name === 'high' ? '#ffca05' : '#ff303b'} opacity="0.65" />;
           })}
           <polyline className="glucose-line" style={{ color: 'var(--chart-green)' }}
-            strokeWidth={compact ? 2 : 2.5} points={points} />
+            strokeWidth={compact ? 2 : 3} points={points} />
           {segment.length === 1 && <circle cx={x(segment[0].minute)} cy={y(segment[0].bg)} r={compact ? 1.7 : 3} fill="var(--chart-green)" />}
         </React.Fragment>;
       })}</g>
@@ -107,9 +115,9 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
         </g>
       </g>)}
       {hover && !compact && <g className="chart-hover" pointerEvents="none">
-        {!hover.kind && <line className="hover-line" x1={x(hover.minute)} x2={x(hover.minute)} y1="106" y2={height - margin.bottom} />}
-        {!hover.kind && hover.bg !== null && hover.bg >= floor && <circle cx={x(hover.minute)} cy={y(hover.bg)} r="5" fill="var(--chart-green)" stroke="var(--surface)" strokeWidth="2" />}
-        <foreignObject x={tooltipX} y="0" width={tooltipWidth} height="106">
+        {!hover.kind && <line className="hover-line" x1={x(hover.minute)} x2={x(hover.minute)} y1={margin.top} y2={height - margin.bottom} />}
+        {!hover.kind && hover.bg !== null && hover.bg >= floor && <circle cx={x(hover.minute)} cy={y(hover.bg)} r="6" fill="var(--chart-green)" stroke="var(--surface)" strokeWidth="3" />}
+        <foreignObject x={tooltipX} y={tooltipY} width={tooltipWidth} height="106">
           <div xmlns="http://www.w3.org/1999/xhtml" className="chart-tooltip" style={{ borderColor: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>
             <span className="tooltip-time">{labelAt ? labelAt(hover.minute) : hover.time}</span>
             <strong style={{ color: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>{hover.kind === 'meal' ? `${hover.carbs} g glucide` : hover.kind === 'insulin' ? `${hover.units} U insulină` : hover.bg === null ? 'Fără glicemie' : `${hover.bg} mg/dL`}</strong>

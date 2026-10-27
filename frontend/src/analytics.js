@@ -16,7 +16,8 @@ export function summary(entries) {
   if (!values.length) return null;
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
   const sd = Math.sqrt(values.reduce((sum, bg) => sum + (bg - mean) ** 2, 0) / values.length);
-  return { count: values.length, mean, tir: values.filter(bg => bg >= 70 && bg <= 180).length / values.length * 100, cv: sd / mean * 100 };
+  const share = test => values.filter(test).length / values.length * 100;
+  return { count: values.length, mean, tir: share(bg => bg >= 70 && bg <= 180), low: share(bg => bg < 70), high: share(bg => bg > 180), cv: sd / mean * 100 };
 }
 export function episodes(entries) {
   const result = [];

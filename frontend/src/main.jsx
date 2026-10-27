@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { groupDays, mergeEntries, stats } from './data.js';
+import { summary as rangeSummary } from './analytics.js';
 import { Settings, Explanations } from './Settings.jsx';
 import { RangeSummary, DayInsights } from './Insights.jsx';
 import CareLinkPanel from './CareLinkPanel.jsx';
@@ -167,8 +168,11 @@ function App() {
               const currentMonth = date.getMonth() === month.getMonth();
               const readings = days.get(key) || EMPTY;
               const summary = stats(readings);
+              // Dot color follows the day's time in range: 70% or more is the usual target.
+              const tir = rangeSummary(readings)?.tir;
+              const tone = tir == null ? undefined : tir >= 70 ? 'ok' : tir >= 50 ? 'warn' : 'low';
               return <button key={key} className={`day-cell ${currentMonth ? '' : 'outside'} ${selected === key ? 'selected' : ''} ${summary ? 'has-data' : ''}`} onClick={() => selectDay(key)} aria-pressed={selected === key} aria-label={`${dayLabel(key)}, ${summary ? `media ${summary.mean} mg/dL` : 'fără date'}`}>
-                <div className="day-header"><span className="day-number">{date.getDate()}</span>{summary && <span className="reading-dot" />}</div>
+                <div className="day-header"><span className="day-number">{date.getDate()}</span>{summary && <span className="reading-dot" data-tone={tone} />}</div>
 
               </button>;
             })}

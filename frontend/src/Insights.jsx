@@ -3,9 +3,16 @@ import Chart from './Chart.jsx';
 import { activeInsulin, isAutomaticInsulinTotal, dayAt, episodes, glucoseReadings, stamp, summary, timeAt } from './analytics.js';
 const DAY = 86400000;
 const format = value => value == null ? '—' : `${value.toFixed(1)}%`;
+function RangeBar({ data }) {
+  const parts = [['low', 'Sub 70', data.low], ['ok', 'În interval', data.tir], ['high', 'Peste 180', data.high]];
+  return <div className="range-bar" role="img" aria-label={parts.map(([, label, value]) => `${label}: ${format(value)}`).join(', ')}>
+    <div className="range-track">{parts.map(([tone, , value]) => value > 0 && <i key={tone} className={`range-${tone}`} style={{ flexGrow: value }} />)}</div>
+    <div className="range-legend" aria-hidden="true">{parts.map(([tone, label, value]) => <span key={tone} title={label}><i className={`range-${tone}`} />{Math.round(value)}%</span>)}</div>
+  </div>;
+}
 function Metrics({ entries }) {
   const data = summary(entries);
-  return <div className="detail-summary metric-summary"><span>În interval <strong>{format(data?.tir)}</strong></span><span>Variabilitate <strong>{format(data?.cv)}</strong></span><span>Medie <strong>{data ? Math.round(data.mean) : '—'} <small>mg/dL</small></strong></span></div>;
+  return <div className="detail-summary metric-summary"><span>În interval <strong>{format(data?.tir)}</strong></span><span>Variabilitate <strong>{format(data?.cv)}</strong></span><span>Medie <strong>{data ? Math.round(data.mean) : '—'} <small>mg/dL</small></strong></span>{data && <RangeBar data={data} />}</div>;
 }
 export function RangeSummary({ entries, selected }) {
   const [period, setPeriod] = useState('14');
