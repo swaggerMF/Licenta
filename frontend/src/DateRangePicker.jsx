@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { dateKey, localDate, europeanDate, monthDays, recentRange, lastCompletedDay } from './range-dates.js';
+import { ChevronLeft, ChevronRight } from './Icons.jsx';
 
 const weekdays = ['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'];
 
@@ -51,7 +52,7 @@ export default function DateRangePicker({ from, to, onChange, disabled = false }
     <div className="period-calendar">
       <div className="period-navigation">
         <button className="icon-button" type="button" aria-label="Luna precedentă" disabled={disabled || year === 1900 && month === 0}
-          onClick={() => { setView(new Date(year, month - 1, 1)); setHover(null); }}>‹</button>
+          onClick={() => { setView(new Date(year, month - 1, 1)); setHover(null); }}><ChevronLeft /></button>
         <div className="period-month-selects">
           <label className="visually-hidden" htmlFor="period-month">Luna</label>
           <select id="period-month" value={month} onChange={event => setView(new Date(year, Number(event.target.value), 1))}>
@@ -68,7 +69,7 @@ export default function DateRangePicker({ from, to, onChange, disabled = false }
           </select>
         </div>
         <button className="icon-button" type="button" aria-label="Luna următoare" disabled={disabled || dateKey(new Date(year, month + 1, 1)) > today}
-          onClick={() => { setView(new Date(year, month + 1, 1)); setHover(null); }}>›</button>
+          onClick={() => { setView(new Date(year, month + 1, 1)); setHover(null); }}><ChevronRight /></button>
       </div>
       <div className="period-weekdays" aria-hidden="true">{weekdays.map(day => <span key={day}>{day}</span>)}</div>
       <div className="period-days" role="group" aria-label={monthName} onMouseLeave={() => setHover(null)}>

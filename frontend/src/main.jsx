@@ -5,6 +5,7 @@ import { Settings, Explanations } from './Settings.jsx';
 import { RangeSummary, DayInsights } from './Insights.jsx';
 import CareLinkPanel from './CareLinkPanel.jsx';
 import TedMascot from './TedMascot.jsx';
+import { ChevronLeft, ChevronRight } from './Icons.jsx';
 import { carelinkRequest } from './carelink-api.js';
 import './styles.css';
 
@@ -119,8 +120,11 @@ function App() {
 
   return <div className="app">
     <button className="theme-toggle" onClick={toggleTheme} aria-label="Mod întunecat" aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Activează modul luminos' : 'Activează modul întunecat'}>
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {theme === 'dark' ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></> : <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />}
+      <svg className="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+      </svg>
+      <svg className="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />
       </svg>
     </button>
     <main className={entered ? '' : 'entry-page'}>
@@ -148,13 +152,13 @@ function App() {
         <div className="dashboard-layout">
           <div className="dashboard-primary">
         <section className="detail-panel day-focus" aria-label="Detaliile zilei selectate">
-          <div className="panel-heading"><div><h2 className="selected-title">{dayLabel(selected)}</h2></div><div className="day-navigation"><button className="icon-button" disabled={!previousDay} aria-label="Ziua precedentă cu date" onClick={() => selectDay(previousDay)}>‹</button><span>{selectedIndex >= 0 ? `${selectedIndex + 1} / ${keys.length}` : 'Fără date'}</span><button className="icon-button" disabled={!nextDay} aria-label="Ziua următoare cu date" onClick={() => selectDay(nextDay)}>›</button></div></div>
+          <div className="panel-heading"><div><h2 className="selected-title">{dayLabel(selected)}</h2></div><div className="day-navigation"><button className="icon-button" disabled={!previousDay} aria-label="Ziua precedentă cu date" onClick={() => selectDay(previousDay)}><ChevronLeft /></button><span>{selectedIndex >= 0 ? `${selectedIndex + 1} / ${keys.length}` : 'Fără date'}</span><button className="icon-button" disabled={!nextDay} aria-label="Ziua următoare cu date" onClick={() => selectDay(nextDay)}><ChevronRight /></button></div></div>
           {selectedEntries.length ? <><DayInsights key={selected} entries={entries} selected={selected} ceiling={ceiling} hours={hours} /></> : <div className="empty-day">Nu există măsurători pentru această zi. Selectează o zi marcată în calendar.</div>}
         </section>
           </div>
           <aside className="dashboard-sidebar" aria-label="Calendar și tendințe">
         <section className="calendar-panel" id="calendar" aria-label="Calendar glicemic">
-          <div className="panel-heading"><div className="month-title"><h2>{monthLabel(month)}</h2></div><div className="month-navigation"><button className="icon-button" aria-label="Luna precedentă" onClick={() => changeMonth(-1)}>‹</button><button className="icon-button" aria-label="Luna următoare" onClick={() => changeMonth(1)}>›</button></div></div>
+          <div className="panel-heading"><div className="month-title"><h2>{monthLabel(month)}</h2></div><div className="month-navigation"><button className="icon-button" aria-label="Luna precedentă" onClick={() => changeMonth(-1)}><ChevronLeft /></button><button className="icon-button" aria-label="Luna următoare" onClick={() => changeMonth(1)}><ChevronRight /></button></div></div>
           <div className="weekdays">{WEEKDAYS.map(day => <span key={day}>{day}</span>)}</div>
           <div className="calendar-grid">
             {Array.from({ length: cellCount }, (_, index) => {

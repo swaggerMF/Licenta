@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { alignTreatmentMarkers } from './analytics.js';
 import { chartSegments, sensorReason } from './data.js';
 
@@ -6,8 +6,17 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
   const [hover, setHover] = useState(null);
   const markers = useMemo(() => alignTreatmentMarkers(treatments), [treatments]);
   const id = useId().replaceAll(':', '');
-  const width = compact ? 220 : 1000;
-  const height = compact ? 64 : 398;
+  const frame = useRef(null);
+  const [measured, setMeasured] = useState(1000);
+  // One SVG unit equals one CSS pixel, so text and markers keep their size on narrow screens.
+  useLayoutEffect(() => {
+    if (compact || !frame.current) return;
+    const observer = new ResizeObserver(([entry]) => setMeasured(Math.round(entry.contentRect.width)));
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, [compact]);
+  const width = compact ? 220 : Math.max(280, measured);
+  const height = compact ? 64 : Math.round(Math.min(398, Math.max(300, width * 0.4)));
   const margin = compact
     ? { left: 2, right: 2, top: 3, bottom: 3 }
     : { left: 46, right: 20, top: 120, bottom: 34 };
@@ -21,7 +30,8 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
     { name: 'high', top: margin.top, bottom: y(180) },
     { name: 'low', top: y(70), bottom: y(floor) },
   ];
-  const tooltipWidth = 290;
+  const tooltipWidth = Math.min(290, innerWidth);
+  const tickCount = innerWidth < 420 ? 3 : 6;
   const tooltipX = hover ? Math.max(margin.left, Math.min(width - tooltipWidth - margin.right, x(hover.markerMinute ?? hover.minute) - tooltipWidth / 2)) : 0;
 
   function move(event) {
@@ -37,7 +47,7 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
       : { minute, time: `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(Math.floor(minute % 60)).padStart(2, '0')}`, bg: null, event: 'NONE' });
   }
 
-  return <div className={compact ? 'mini-chart' : 'daily-chart'}>
+  return <div ref={frame} className={compact ? 'mini-chart' : 'daily-chart'}>
     <svg viewBox={`0 0 ${width} ${height}`} role={compact ? 'img' : 'group'}
       aria-label="Glicemie în fereastra selectată: linie verde, arie galbenă peste 180 și roșie sub 70 mg/dL; gri pentru date lipsă"
       onPointerMove={compact ? undefined : move} onPointerLeave={() => setHover(current => current?.kind ? current : null)}
@@ -60,7 +70,7 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
           <line className="threshold-line" style={{ stroke: `var(--reading-${value === 70 ? 'low' : 'high'})` }} x1={margin.left} x2={width - margin.right} y1={y(value)} y2={y(value)} />
           <text className="axis-label threshold-label" style={{ fill: `var(--reading-${value === 70 ? 'low' : 'high'})` }} x={margin.left - 10} y={y(value) + 4} textAnchor="end">{value}</text>
         </g>)}
-        {Array.from({ length: 7 }, (_, i) => i * endMinute / 360).map(hour => <text className="axis-label" key={hour} x={x(hour * 60)} y={height - 8} textAnchor="middle">{labelAt ? labelAt(hour * 60) : `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round(hour % 1 * 60)).padStart(2, '0')}`}</text>)}
+        {Array.from({ length: tickCount + 1 }, (_, i) => i * endMinute / (60 * tickCount)).map(hour => <text className="axis-label" key={hour} x={x(hour * 60)} y={height - 8} textAnchor="middle">{labelAt ? labelAt(hour * 60) : `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round(hour % 1 * 60)).padStart(2, '0')}`}</text>)}
       </>}
       {entries.filter(entry => entry.bg === null).map((entry, index) => <rect key={`missing-${index}`}
         x={x(Math.max(0, entry.minute - 2.5))} y={margin.top} width={Math.max(1, innerWidth * Math.min(5, endMinute - entry.minute) / endMinute)} height={innerHeight}
@@ -86,6 +96,7 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
         onPointerMove={pointer => pointer.stopPropagation()}
         onClick={() => setHover(event)}
         onKeyDown={key => { if (key.key === 'Enter' || key.key === ' ') { key.preventDefault(); setHover(event); } }}>
+        <rect x="-14" y="-22" width="28" height="44" fill="transparent" />
         <rect className="treatment-marker-bg" x="-14" y="-14" width="28" height="28" rx="9" />
         <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
           {event.kind === 'meal' ? <>

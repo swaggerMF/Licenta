@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import DateRangePicker from './DateRangePicker.jsx';
 import { dateKey, lastCompletedDay } from './range-dates.js';
 import { carelinkRequest } from './carelink-api.js';
+import { Close } from './Icons.jsx';
 
 export default function CareLinkPanel({ onEntries, onAuthenticated, landing = false }) {
   const [open, setOpen] = useState(false);
@@ -112,7 +113,7 @@ export default function CareLinkPanel({ onEntries, onAuthenticated, landing = fa
       {status.state === 'error' && <button className="text-button" disabled={busy} onClick={() => action('/api/carelink/disconnect', {})}>Resetează sesiunea</button>}
     </div>}
     <dialog ref={dialog} className="carelink-dialog" onCancel={() => setOpen(false)} onClose={() => setOpen(false)} aria-labelledby="carelink-title">
-      <div className="carelink-heading"><h2 id="carelink-title">{status.authenticated ? 'Alege perioada' : 'Conectare CareLink'}</h2><button type="button" className="icon-button" aria-label="Închide" onClick={() => setOpen(false)}>×</button></div>
+      <div className="carelink-heading"><h2 id="carelink-title">{status.authenticated ? 'Alege perioada' : 'Conectare CareLink'}</h2><button type="button" className="icon-button" aria-label="Închide" onClick={() => setOpen(false)}><Close /></button></div>
       {error && <div className="error" role="alert">{error}</div>}
       {connectionError && <div className="error" role="status">{connectionError} Reconectarea se încearcă automat; calendarul rămâne disponibil.</div>}
       {status.authenticated && <form className="carelink-form carelink-range" onSubmit={event => {
