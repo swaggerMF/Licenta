@@ -384,3 +384,12 @@
 .theme-icon-sun, [data-theme='dark'] .theme-icon-moon { opacity: 0; scale: .25; filter: blur(4px); }
 [data-theme='dark'] .theme-icon-sun, .theme-icon-moon { opacity: 1; scale: 1; filter: blur(0); }
 @media (prefers-reduced-motion: reduce) { .theme-icon, .episode-chevron { transition: none; } }
+
+.glycemic-analysis { border-block: 1px solid var(--border, #d9e2dd); padding-block: 16px; margin-block: 16px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.glycemic-analysis summary { cursor: pointer; min-height: 40px; padding-block: 10px; }
+.glycemic-analysis button, .glycemic-review select { min-height: 40px; }
+.glycemic-analysis li { margin-block: 8px; }
+.glycemic-review { display: grid; gap: 12px; }
+.glycemic-review label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.glycemic-review textarea { width: 100%; min-height: 72px; font: inherit; }
+.glycemic-review fieldset label { min-height: 40px; }

@@ -2,7 +2,7 @@ import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { alignTreatmentMarkers } from './analytics.js';
 import { chartSegments, sensorReason } from './data.js';
 
-export default function Chart({ entries, ceiling, compact = false, endMinute = 1440, treatments = [], activeAt, labelAt }) {
+export default function Chart({ entries, ceiling, compact = false, endMinute = 1440, treatments = [], activeAt, labelAt, intervals = [] }) {
   const [hover, setHover] = useState(null);
   const markers = useMemo(() => alignTreatmentMarkers(treatments), [treatments]);
   const id = useId().replaceAll(':', '');
@@ -79,6 +79,10 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
         </g>)}
         {Array.from({ length: tickCount + 1 }, (_, i) => i * endMinute / (60 * tickCount)).map(hour => <text className="axis-label" key={hour} x={x(hour * 60)} y={height - 8} textAnchor="middle">{labelAt ? labelAt(hour * 60) : `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round(hour % 1 * 60)).padStart(2, '0')}`}</text>)}
       </>}
+      {!compact && intervals.map(interval => <rect key={interval.id} data-episode-interval={interval.id}
+        x={x(Math.max(0, interval.startMinute))} y={margin.top}
+        width={Math.max(0, x(Math.min(endMinute, interval.endMinute)) - x(Math.max(0, interval.startMinute)))} height={innerHeight}
+        fill={`var(--reading-${interval.type})`} opacity="0.09"><title>{interval.type === 'low' ? 'Hipo' : 'Hiper'} · episod susținut</title></rect>)}
       {entries.filter(entry => entry.bg === null).map((entry, index) => <rect key={`missing-${index}`}
         x={x(Math.max(0, entry.minute - 2.5))} y={margin.top} width={Math.max(1, innerWidth * Math.min(5, endMinute - entry.minute) / endMinute)} height={innerHeight}
         fill="#87938d" opacity="0.1"><title>{entry.time} · Fără glicemie · {sensorReason(entry)}</title></rect>)}

@@ -1,0 +1,14 @@
+
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.cache/
+/frontend/public/data.json
+
+/in.csv
+/a
+/a.out
+*.md
+# Local AI contexts, predictions and human medical notes
+/frontend/.private/
+/glycemic-output/
+!IMPLEMENTATION_NOTES.md

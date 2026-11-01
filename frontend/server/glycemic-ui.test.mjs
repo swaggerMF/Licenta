@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer as createViteServer } from 'vite';
+import { chromium } from 'playwright';
+import { browserOptions } from './carelink.mjs';
+import { createAppServer } from './index.mjs';
+import { ClassificationService, MockProvider } from './glycemic-ai.mjs';
+import { syntheticEntries } from '../test-fixtures/glycemic-demo.mjs';
+
+test('synthetic day → confirmed episode → local analysis → persisted correction, including mobile layout', async t => {
+  const directory = await mkdtemp('/tmp/glycemic-ui-');
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = new ClassificationService({ provider: new MockProvider(), directory: pathToFileURL(`${directory}/`) });
+  const connector = { state: 'idle', status: () => ({ state: 'idle' }), disconnect: async () => {} };
+  const app = createAppServer({ connector, glycemic: service });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => app.close());
+  const vite = await createViteServer({ configFile: false, root: fileURLToPath(new URL('../', import.meta.url)),
+    server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy: { '/api': { target: `http://127.0.0.1:${app.server.address().port}`, changeOrigin: true } } } });
+  await vite.listen(); t.after(() => vite.close());
+  const browser = await chromium.launch(browserOptions({ headless: true })); t.after(() => browser.close());
+  const page = await browser.newPage();
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/data.json', route => route.fulfill({ json: syntheticEntries() }));
+  await page.goto('http://127.0.0.1:5173');
+  await page.getByRole('button', { name: 'Continuă cu datele încărcate' }).click();
+  await page.locator('.episode-group').first().locator('summary').click();
+  assert.equal(await page.locator('[data-episode-interval]').count(), 1);
+  await page.locator('.episode-row').click();
+  assert.ok(await page.getByText('Nivel 2', { exact: false }).isVisible());
+  await page.getByRole('button', { name: 'Analizează local / pregătește revizuirea' }).click();
+  await page.getByText('Model: mock-v1', { exact: false }).waitFor();
+  await page.getByLabel('Revizuire', { exact: true }).selectOption('corrected');
+  await page.getByRole('checkbox', { name: 'POST_RECORDED_CARBS_HYPER', exact: true }).uncheck();
+  await page.getByLabel('Note', { exact: true }).fill('Independent synthetic review');
+  await page.getByRole('button', { name: 'Salvează revizuirea' }).click();
+  await page.getByText('Revizuire salvată separat de predicție.').waitFor();
+  const reviews = await readdir(`${directory}/reviews`);
+  assert.equal(reviews.length, 1);
+  const saved = JSON.parse(await readFile(`${directory}/reviews/${reviews[0]}`, 'utf8'));
+  assert.deepEqual(saved.labels, ['INSUFFICIENT_DATA']);
+  assert.ok(saved.prediction.labels.includes('POST_RECORDED_CARBS_HYPER'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator('.episode-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+  assert.deepEqual(errors, []);
+});

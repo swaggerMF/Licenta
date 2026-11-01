@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { CareLinkSession } from './carelink.mjs';
 import { parseCsvText } from './parser.mjs';
 import { validateRange } from './report-range.mjs';
+import { detectGlycemicEvents, extractEventContext } from '../src/glycemic.js';
+import { configuredService } from './glycemic-ai.mjs';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -33,7 +35,7 @@ async function readJson(request) {
   catch { throw new Error('Cerere JSON invalidă.'); }
 }
 
-export function createAppServer({ connector = new CareLinkSession(), parseCsv = parseCsvText } = {}) {
+export function createAppServer({ connector = new CareLinkSession(), parseCsv = parseCsvText, glycemic = configuredService() } = {}) {
   // One local browser/session per running application. Never expose this service publicly.
   let token = null;
   const server = createServer(async (request, response) => {
@@ -87,6 +89,17 @@ export function createAppServer({ connector = new CareLinkSession(), parseCsv = 
       if (request.method === 'POST' && pathname === '/api/carelink/disconnect') {
         await connector.disconnect();
         return respond(response, 200, connector.status());
+      }
+      if (request.method === 'POST' && pathname === '/api/glycemic/classify') {
+        const body = await readJson(request);
+        if (!Array.isArray(body.entries) || body.entries.length > 100000 || body.entries.some(e => !e || typeof e !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '') || !/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(e.time || ''))) throw new Error('Invalid entries');
+        const event = detectGlycemicEvents(body.entries).events.find(e => e.event_id === body.event_id);
+        if (!event) throw new Error('Confirmed event not found');
+        const context = extractEventContext(body.entries, event);
+        return respond(response, 200, await glycemic.classify(context));
+      }
+      if (request.method === 'POST' && pathname === '/api/glycemic/review') {
+        return respond(response, 200, { review: await glycemic.review(await readJson(request)) });
       }
       if (request.method === 'POST' && pathname === '/api/import') {
         const body = await readJson(request);

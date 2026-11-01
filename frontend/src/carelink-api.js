@@ -6,12 +6,12 @@ function connectionError(message = CONNECTION_MESSAGE) {
   return error;
 }
 
-export async function carelinkRequest(path, body, signal) {
+export async function carelinkRequest(path, body, signal, timeoutMs = 15000) {
   const controller = new AbortController();
   const cancel = () => controller.abort(signal.reason);
   if (signal?.aborted) cancel();
   else signal?.addEventListener('abort', cancel, { once: true });
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     let response;
     try {
