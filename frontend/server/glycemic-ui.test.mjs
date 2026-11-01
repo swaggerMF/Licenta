@@ -17,14 +17,15 @@ test('synthetic day → confirmed episode → local analysis → persisted corre
   const app = createAppServer({ connector, glycemic: service });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   t.after(() => app.close());
+  const testPort = Number(process.env.GLYCEMIC_TEST_PORT || 5173);
   const vite = await createViteServer({ configFile: false, root: fileURLToPath(new URL('../', import.meta.url)),
-    server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy: { '/api': { target: `http://127.0.0.1:${app.server.address().port}`, changeOrigin: true } } } });
+    server: { host: '127.0.0.1', port: testPort, strictPort: true, proxy: { '/api': { target: `http://127.0.0.1:${app.server.address().port}`, changeOrigin: true } } } });
   await vite.listen(); t.after(() => vite.close());
   const browser = await chromium.launch(browserOptions({ headless: true })); t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.route('**/data.json', route => route.fulfill({ json: syntheticEntries() }));
-  await page.goto('http://127.0.0.1:5173');
+  await page.goto(`http://127.0.0.1:${testPort}`);
   await page.getByRole('button', { name: 'Continuă cu datele încărcate' }).click();
   await page.locator('.episode-group').first().locator('summary').click();
   assert.equal(await page.locator('[data-episode-interval]').count(), 1);
@@ -32,6 +33,8 @@ test('synthetic day → confirmed episode → local analysis → persisted corre
   assert.ok(await page.getByText('Nivel 2', { exact: false }).isVisible());
   await page.getByRole('button', { name: 'Analizează local / pregătește revizuirea' }).click();
   await page.getByText('Model: mock-v1', { exact: false }).waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Explicații posibile' }).count(), 1);
+  assert.equal(await page.getByText('NECONFIRMAT:', { exact: true }).count(), 2);
   await page.getByLabel('Revizuire', { exact: true }).selectOption('corrected');
   await page.getByRole('checkbox', { name: 'POST_RECORDED_CARBS_HYPER', exact: true }).uncheck();
   await page.getByLabel('Note', { exact: true }).fill('Independent synthetic review');

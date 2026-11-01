@@ -11,7 +11,7 @@ export interface Observation { id: string; kind: 'cgm' | 'recorded_carbs' | 'del
 export interface ContextClassification {
   event_id: string; model_id: string; prompt_version: string; taxonomy_version: string;
   labels: string[]; evidence: { observation_id: string; statement: string }[];
-  hypotheses: { statement: string; status: 'UNCONFIRMED'; missing_evidence: string[] }[];
+  possible_explanations: { code: string; statement: string; status: 'UNCONFIRMED'; evidence: { observation_id: string; statement: string }[]; missing_evidence: string[] }[];
   limitations: string[]; review_required: true; abstention_reason: string | null;
 }
 export interface EventContext {
