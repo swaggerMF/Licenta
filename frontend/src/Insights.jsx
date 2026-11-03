@@ -9,7 +9,7 @@ function RangeBar({ data }) {
   const parts = [['low', 'Sub 70', data.low], ['ok', 'În interval', data.tir], ['high', 'Peste 180', data.high]];
   return <div className="range-bar" role="img" aria-label={parts.map(([, label, value]) => `${label}: ${format(value)}`).join(', ')}>
     <div className="range-track">{parts.map(([tone, , value]) => value > 0 && <i key={tone} className={`range-${tone}`} style={{ flexGrow: value }} />)}</div>
-    <div className="range-legend" aria-hidden="true">{parts.map(([tone, label, value]) => <span key={tone} title={label}><i className={`range-${tone}`} />{Math.round(value)}%</span>)}</div>
+    <div className="range-legend" aria-hidden="true">{parts.map(([tone, label, value]) => <span key={tone} title={label}><i className={`range-${tone}`} />{label} <b>{Math.round(value)}%</b></span>)}</div>
   </div>;
 }
 function Metrics({ entries }) {
@@ -49,6 +49,7 @@ export function DayInsights({ entries, selected, ceiling }) {
   const windowEvents = validWindow ? treatments.filter(e => stamp(e) >= start && stamp(e) <= end) : [];
   return <>
     <Metrics entries={daily} />
+    <div className="plot-heading"><span>Profil glicemic</span><span>mg/dL · 24 ore</span></div>
     <Chart entries={position(daily, base)} ceiling={ceiling} treatments={position(dailyEvents, base)} intervals={dailyEpisodes.map(e => ({ id: e.id, type: e.type, startMinute: (e.start - base) / 60000, endMinute: (e.end - base) / 60000 }))} />
     <section className="daily-episodes" aria-labelledby="daily-episodes-title">
       <h2 id="daily-episodes-title">Episoadele zilei</h2><p className="carelink-help">Excursii susținute minimum 15 minute. Ore locale ale dispozitivului; fus orar necunoscut. Analiză retrospectivă, fără diagnostic.</p>

@@ -128,32 +128,33 @@ function App() {
         <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />
       </svg>
     </button>
+    {!entered && <header className="welcome-header"><a className="welcome-wordmark" href="#" aria-label="TeD, pagina principală">TeD<span>Companion pentru diabetul de tip 1</span></a></header>}
     <main className={entered ? '' : 'entry-page'}>
       <section className={entered ? 'page-heading' : 'entry-heading'}>
         <div className={entered ? 'ted-brand ted-dashboard-brand' : 'ted-brand'}>
           {entered && <TedMascot onToday={() => { scrollToToday.current = true; selectDay(dateKey(new Date())); }} />}
           <div>
-          <div className={entered ? undefined : 'entry-brand-row'}>
-            {!entered && <div className="entry-mascot"><img src={`${import.meta.env.BASE_URL}images/ted-bear.png`} alt="TeD, un ursuleț de pluș care ține în brațe o pompă de insulină" width="1254" height="1254" fetchPriority="high" /></div>}
-            <h1>TeD</h1>
-          </div>
-          {entered ? <p className="ted-dashboard-caption">Select a day. Observe patterns.</p> : <p className="ted-tagline">Your Type 1 bear analyst</p>}
+          {entered ? <><h1>TeD</h1><p className="ted-dashboard-caption">Your Type 1 bear analyst</p></> : <><p className="section-eyebrow">O zi. Un tipar. Mai multă claritate.</p><h1 className="welcome-title">Datele tale.<br />O perspectivă <em>mai clară.</em></h1><p className="ted-tagline">Un mic companion pentru imaginea de ansamblu. Explorează glicemia, mesele și insulina, zi cu zi.</p></>}
           </div>
         </div>
 
-        <div className="import-controls"><CareLinkPanel landing={!entered} onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : entered ? 'Importă CSV' : 'Import CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
-        {!entered && entries.length > 0 && <button className="text-button entry-continue" onClick={() => setEntered(true)}>Continuă cu datele încărcate</button>}
+        <div className="import-controls"><CareLinkPanel onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : 'Importă CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
+        {!entered && entries.length > 0 && <button className="text-button entry-continue" onClick={() => setEntered(true)}>Continuă cu datele încărcate <span aria-hidden="true">↗</span></button>}
+        {!entered && <p className="welcome-note">Conectează CareLink sau importă un fișier CSV pentru a începe.</p>}
       </section>
+      {!entered && <aside className="welcome-art" aria-label="Fă cunoștință cu TeD"><div className="mascot-orbit"><img src={`${import.meta.env.BASE_URL}images/ted-bear.png`} alt="TeD, ursulețul tău cu o pompă de insulină" width="1254" height="1254" fetchPriority="high" /></div><div className="mascot-caption"><svg className="welcome-spark" viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M16 3v26M3 16h26M7 7l18 18M7 25 25 7" /></svg><div><strong>Fă cunoștință cu TeD.</strong><span>Your Type 1 bear analyst</span></div></div></aside>}
+      {!entered && <footer className="welcome-footer"><span>Un pic de context pentru fiecare zi.</span><span>Calendar · Tendințe · Episoade</span></footer>}
       {entered && <nav className="dashboard-nav" aria-label="Navigare principală">{[['dashboard', 'Dashboard'], ['setari', 'Setări'], ['explicatii', 'Explicații']].map(([key, label]) => <a key={key} href={`#${key}`} aria-current={page === key ? 'page' : undefined}>{label}</a>)}</nav>}
       {entered && page === 'setari' && <Settings hours={hours} onHoursChange={changeHours} storageError={storageError} />}
       {entered && page === 'explicatii' && <Explanations />}
+      {entered && page === 'dashboard' && <div className="workspace-heading"><div><p className="section-eyebrow">Jurnalul tău glicemic</p><h2>Fiecare zi are o poveste.</h2><p>Selectează o zi și descoperă tiparele din datele tale.</p></div><span className="workspace-badge"><span aria-hidden="true" />{keys.length} {keys.length === 1 ? 'zi cu date' : 'zile cu date'}</span></div>}
       <div hidden={entered && page !== 'dashboard'}>
       {error && <div className="error" role="alert">{error}</div>}
       {entered && (loading ? <div className="empty-state" role="status">Se încarcă măsurătorile…</div> : !entries.length ? <div className="empty-state"><h2>Alege perioada din CareLink.</h2><p>Deschide „CareLink · Alege perioada” sau importă un CSV.</p></div> : <>
         <div className="dashboard-layout">
           <div className="dashboard-primary">
         <section className="detail-panel day-focus" aria-label="Detaliile zilei selectate">
-          <div className="panel-heading"><div><h2 className="selected-title">{dayLabel(selected)}</h2></div><div className="day-navigation"><button className="icon-button" disabled={!previousDay} aria-label="Ziua precedentă cu date" onClick={() => selectDay(previousDay)}><ChevronLeft /></button><span>{selectedIndex >= 0 ? `${selectedIndex + 1} / ${keys.length}` : 'Fără date'}</span><button className="icon-button" disabled={!nextDay} aria-label="Ziua următoare cu date" onClick={() => selectDay(nextDay)}><ChevronRight /></button></div></div>
+          <div className="panel-heading"><div><p className="section-eyebrow">Privire asupra zilei</p><h2 className="selected-title">{dayLabel(selected)}</h2></div><div className="day-navigation"><button className="icon-button" disabled={!previousDay} aria-label="Ziua precedentă cu date" onClick={() => selectDay(previousDay)}><ChevronLeft /></button><span>{selectedIndex >= 0 ? `${selectedIndex + 1} / ${keys.length}` : 'Fără date'}</span><button className="icon-button" disabled={!nextDay} aria-label="Ziua următoare cu date" onClick={() => selectDay(nextDay)}><ChevronRight /></button></div></div>
           {selectedEntries.length ? <><DayInsights key={selected} entries={entries} selected={selected} ceiling={ceiling} hours={hours} /></> : <div className="empty-day">Nu există măsurători pentru această zi. Selectează o zi marcată în calendar.</div>}
         </section>
           </div>
@@ -171,12 +172,13 @@ function App() {
               // Dot color follows the day's time in range: 70% or more is the usual target.
               const tir = rangeSummary(readings)?.tir;
               const tone = tir == null ? undefined : tir >= 70 ? 'ok' : tir >= 50 ? 'warn' : 'low';
-              return <button key={key} className={`day-cell ${currentMonth ? '' : 'outside'} ${selected === key ? 'selected' : ''} ${summary ? 'has-data' : ''}`} onClick={() => selectDay(key)} aria-pressed={selected === key} aria-label={`${dayLabel(key)}, ${summary ? `media ${summary.mean} mg/dL` : 'fără date'}`}>
+              return <button key={key} className={`day-cell ${currentMonth ? '' : 'outside'} ${selected === key ? 'selected' : ''} ${summary ? 'has-data' : ''}`} onClick={() => selectDay(key)} aria-pressed={selected === key} aria-label={`${dayLabel(key)}, ${summary ? `media ${summary.mean} mg/dL${tir == null ? '' : `, ${Math.round(tir)}% în interval`}` : 'fără date'}`}>
                 <div className="day-header"><span className="day-number">{date.getDate()}</span>{summary && <span className="reading-dot" data-tone={tone} />}</div>
 
               </button>;
             })}
           </div>
+          <div className="calendar-key"><span><i data-tone="ok" />≥70% în interval</span><span><i data-tone="warn" />50–69%</span><span><i data-tone="low" />&lt;50%</span></div>
           <div className="calendar-footer"><button className="text-button" onClick={() => selectDay(keys.at(-1))}>Ultima zi cu date →</button></div>
         </section>
             <RangeSummary entries={entries} selected={selected} />
