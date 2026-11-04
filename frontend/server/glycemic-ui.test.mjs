@@ -23,6 +23,7 @@ test('synthetic day → confirmed episode → local analysis → persisted corre
   await vite.listen(); t.after(() => vite.close());
   const browser = await chromium.launch(browserOptions({ headless: true })); t.after(() => browser.close());
   const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.route('**/data.json', route => route.fulfill({ json: syntheticEntries() }));
   await page.goto(`http://127.0.0.1:${testPort}`);

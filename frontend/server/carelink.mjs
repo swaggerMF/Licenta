@@ -75,13 +75,13 @@ export class CareLinkSession {
     });
   }
 
-  async connect(credentials, generation) {
+  async connect(credentials, generation, { storageState, headless = false, url = LOGIN_URL, restore = false } = {}) {
     let browser;
     try {
-      browser = await this.launch(browserOptions());
+      browser = await this.launch(browserOptions({ headless }));
       if (generation !== this.generation) { await browser.close(); return; }
       this.browser = browser;
-      const context = await browser.newContext({ acceptDownloads: true, locale: 'en-US' });
+      const context = await browser.newContext({ acceptDownloads: true, locale: 'en-US', ...(storageState ? { storageState } : {}) });
       context.setDefaultTimeout(5000);
       this.context = context;
       const attach = page => {
@@ -98,7 +98,7 @@ export class CareLinkSession {
       });
       const page = await context.newPage();
       this.page = page;
-      await page.goto(LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
       if (generation !== this.generation) return;
       this.state = 'awaiting_login';
       this.message = 'Alege țara și limba English în CareLink și finalizează manual autentificarea, inclusiv mesajele de acceptare și verificările afișate.';
@@ -106,7 +106,7 @@ export class CareLinkSession {
       credentials.password = '';
       credentials.username = '';
     }
-    if (generation === this.generation && this.browser) {
+    if (!restore && generation === this.generation && this.browser) {
       this.watchLogin(generation).catch(() => {});
     }
   }
@@ -250,6 +250,8 @@ export class CareLinkSession {
       const downloaded = page.waitForEvent('download', { timeout: 60000 });
       // A download listener on every page handles parsing and state changes.
       await Promise.all([downloaded, activateControl(exportButton, { background: Boolean(this.windowBackgrounded) })]);
+      await this.downloadQueue;
+      return this.state === 'ready';
     } catch (error) {
       if (generation === this.generation && this.browser) {
         this.state = 'awaiting_export';
@@ -278,7 +280,8 @@ export class CareLinkSession {
       await download.saveAs(filename);
       const entries = await this.parseDownload(filename);
       if (generation !== this.generation) return;
-      this.addEntries(entries);
+      await this.addEntries(entries);
+      if (generation !== this.generation) return;
       this.state = 'ready';
       this.message = 'Calendarul a fost actualizat.';
     } catch {

@@ -619,3 +619,12 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Calendar day bar: share of the day below, in and above range */
+.dashboard-sidebar .day-bar { position: absolute; bottom: 4px; left: 50%; translate: -50% 0; display: flex; width: 22px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--border); }
+.day-bar i { flex-basis: 0; min-width: 0; }
+.day-bar i[data-zone='low'], .calendar-key i[data-zone='low'] { background: var(--reading-low); }
+.day-bar i[data-zone='ok'], .calendar-key i[data-zone='ok'] { background: var(--reading-ok); }
+.day-bar i[data-zone='high'], .calendar-key i[data-zone='high'] { background: var(--reading-high); }
+.dashboard-sidebar .selected .day-bar { box-shadow: 0 0 0 1px var(--on-brand); }
+.calendar-key i[data-zone] { width: 10px; height: 4px; border-radius: 2px; }

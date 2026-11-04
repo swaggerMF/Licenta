@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { CareLinkSession } from './carelink.mjs';
+import { configuredCareLinkClient } from './carelink-client.mjs';
 import { parseCsvText } from './parser.mjs';
 import { validateRange } from './report-range.mjs';
 import { detectGlycemicEvents, extractEventContext } from '../src/glycemic.js';
@@ -35,7 +35,7 @@ async function readJson(request) {
   catch { throw new Error('Cerere JSON invalidă.'); }
 }
 
-export function createAppServer({ connector = new CareLinkSession(), parseCsv = parseCsvText, glycemic = configuredService() } = {}) {
+export function createAppServer({ connector = configuredCareLinkClient(), parseCsv = parseCsvText, glycemic = configuredService() } = {}) {
   // One local browser/session per running application. Never expose this service publicly.
   let token = null;
   const server = createServer(async (request, response) => {
@@ -82,7 +82,7 @@ export function createAppServer({ connector = new CareLinkSession(), parseCsv = 
         const range = body.range === undefined ? undefined : validateRange(body.range);
         if (!connector.context) throw new Error('Conectează-te mai întâi la CareLink.');
         if (range && !connector.authenticated) throw new Error('Finalizează autentificarea în fereastra CareLink.');
-        if (connector.syncBusy || connector.parsingDownload) throw new Error('Un export este deja în curs.');
+        if (connector.syncBusy || connector.parsingDownload || connector.historyBusy) throw new Error('Un export este deja în curs.');
         connector.sync(range).catch(() => {});
         return respond(response, 202, connector.status());
       }
@@ -106,7 +106,8 @@ export function createAppServer({ connector = new CareLinkSession(), parseCsv = 
         if (typeof body.csv !== 'string') throw new Error('Lipsește fișierul CSV.');
         try {
           const entries = await parseCsv(body.csv);
-          connector.addEntries(entries);
+          if (connector.historyBusy || connector.parsingDownload) throw new Error('Un export este deja în curs.');
+          await connector.addEntries(entries);
           return respond(response, 200, { entries: connector.entries, importedLatest: connector.importedLatest });
         }
         catch { return respond(response, 422, { error: 'CSV-ul nu a putut fi procesat de parserul C++. Verifică formatul exportului și compilatorul g++.' }); }
@@ -116,13 +117,19 @@ export function createAppServer({ connector = new CareLinkSession(), parseCsv = 
       return respond(response, 400, { error: error.message });
     }
   });
-  return { server, close: async () => { await connector.disconnect(); await new Promise(resolve => server.close(resolve)); } };
+  return { server, restore: () => connector.restoreSession?.(), close: async () => {
+    if (connector.shutdown) await connector.shutdown(); else await connector.disconnect();
+    await new Promise(resolve => server.close(resolve));
+  } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.CARELINK_PORT || 3001);
   const app = createAppServer();
-  app.server.listen(port, '127.0.0.1', () => console.log(`CareLink local: http://127.0.0.1:${port}`));
+  app.server.listen(port, '127.0.0.1', () => {
+    console.log(`CareLink local: http://127.0.0.1:${port}`);
+    app.restore()?.catch(() => {});
+  });
   app.server.on('error', error => { console.error(`Serverul CareLink nu poate porni (${error.code}).`); process.exit(1); });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { await app.close(); process.exit(0); });
 }

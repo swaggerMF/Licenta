@@ -147,7 +147,6 @@ function App() {
       {entered && <nav className="dashboard-nav" aria-label="Navigare principală">{[['dashboard', 'Dashboard'], ['setari', 'Setări'], ['explicatii', 'Explicații']].map(([key, label]) => <a key={key} href={`#${key}`} aria-current={page === key ? 'page' : undefined}>{label}</a>)}</nav>}
       {entered && page === 'setari' && <Settings hours={hours} onHoursChange={changeHours} storageError={storageError} />}
       {entered && page === 'explicatii' && <Explanations />}
-      {entered && page === 'dashboard' && <div className="workspace-heading"><div><p className="section-eyebrow">Jurnalul tău glicemic</p><h2>Fiecare zi are o poveste.</h2><p>Selectează o zi și descoperă tiparele din datele tale.</p></div><span className="workspace-badge"><span aria-hidden="true" />{keys.length} {keys.length === 1 ? 'zi cu date' : 'zile cu date'}</span></div>}
       <div hidden={entered && page !== 'dashboard'}>
       {error && <div className="error" role="alert">{error}</div>}
       {entered && (loading ? <div className="empty-state" role="status">Se încarcă măsurătorile…</div> : !entries.length ? <div className="empty-state"><h2>Alege perioada din CareLink.</h2><p>Deschide „CareLink · Alege perioada” sau importă un CSV.</p></div> : <>
@@ -169,16 +168,15 @@ function App() {
               const currentMonth = date.getMonth() === month.getMonth();
               const readings = days.get(key) || EMPTY;
               const summary = stats(readings);
-              // Dot color follows the day's time in range: 70% or more is the usual target.
-              const tir = rangeSummary(readings)?.tir;
-              const tone = tir == null ? undefined : tir >= 70 ? 'ok' : tir >= 50 ? 'warn' : 'low';
+              const range = rangeSummary(readings);
+              const tir = range?.tir;
               return <button key={key} className={`day-cell ${currentMonth ? '' : 'outside'} ${selected === key ? 'selected' : ''} ${summary ? 'has-data' : ''}`} onClick={() => selectDay(key)} aria-pressed={selected === key} aria-label={`${dayLabel(key)}, ${summary ? `media ${summary.mean} mg/dL${tir == null ? '' : `, ${Math.round(tir)}% în interval`}` : 'fără date'}`}>
-                <div className="day-header"><span className="day-number">{date.getDate()}</span>{summary && <span className="reading-dot" data-tone={tone} />}</div>
+                <div className="day-header"><span className="day-number">{date.getDate()}</span>{range && <span className="day-bar" aria-hidden="true"><i data-zone="low" style={{ flexGrow: range.low }} /><i data-zone="ok" style={{ flexGrow: range.tir }} /><i data-zone="high" style={{ flexGrow: range.high }} /></span>}</div>
 
               </button>;
             })}
           </div>
-          <div className="calendar-key"><span><i data-tone="ok" />≥70% în interval</span><span><i data-tone="warn" />50–69%</span><span><i data-tone="low" />&lt;50%</span></div>
+          <div className="calendar-key"><span><i data-zone="low" />sub 70</span><span><i data-zone="ok" />70–180</span><span><i data-zone="high" />peste 180</span></div>
           <div className="calendar-footer"><button className="text-button" onClick={() => selectDay(keys.at(-1))}>Ultima zi cu date →</button></div>
         </section>
             <RangeSummary entries={entries} selected={selected} />

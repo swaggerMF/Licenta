@@ -108,7 +108,7 @@ export default function CareLinkPanel({ onEntries, onAuthenticated }) {
     {!open && !status.authenticated && <div className="carelink-entry-feedback">
       {error && <p className="error" role="alert">{error}</p>}
       {connectionError && <p className="error" role="status">{connectionError}</p>}
-      {active && status.message && <p className="carelink-help" role="status">{status.message}</p>}
+      {status.message && <p className="carelink-help" role="status">{status.message}</p>}
       {status.state === 'awaiting_login' && <button className="text-button" disabled={busy} onClick={() => action('/api/carelink/check-login', {})}>Verifică sesiunea</button>}
       {status.state === 'error' && <button className="text-button" disabled={busy} onClick={() => action('/api/carelink/disconnect', {})}>Resetează sesiunea</button>}
     </div>}
@@ -124,6 +124,10 @@ export default function CareLinkPanel({ onEntries, onAuthenticated }) {
           onChange={range => { setFrom(range.from); setTo(range.to); }} />
         <button className="primary-button" disabled={busy || status.state === 'syncing'}>{status.state === 'syncing' ? 'Se descarcă…' : 'Descarcă perioada'}</button>
       </form>}
+      {status.authenticated && <button type="button" className="text-button" disabled={busy || status.state === 'syncing'} onClick={async () => {
+        const next = await action('/api/carelink/disconnect', {});
+        if (next) setOpen(false);
+      }}>Deconectează CareLink</button>}
       {(status.state !== 'connected' && status.state !== 'ready' && (active || status.message)) && <p className="carelink-status" role="status">{status.message}</p>}
       {status.state === 'awaiting_login' && <button className="secondary-button" disabled={busy} onClick={() => action('/api/carelink/check-login', {})}>{busy ? 'Se verifică…' : 'Verifică sesiunea'}</button>}
       {status.state === 'error' && <button className="text-button" disabled={busy} onClick={() => action('/api/carelink/disconnect', {})}>Resetează sesiunea</button>}
