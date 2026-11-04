@@ -4,7 +4,7 @@ import { dateKey, lastCompletedDay } from './range-dates.js';
 import { carelinkRequest } from './carelink-api.js';
 import { Close } from './Icons.jsx';
 
-export default function CareLinkPanel({ onEntries, onAuthenticated, landing = false }) {
+export default function CareLinkPanel({ onEntries, onAuthenticated }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState({ state: 'idle', message: '', revision: 0 });
   const [error, setError] = useState('');
@@ -103,7 +103,7 @@ export default function CareLinkPanel({ onEntries, onAuthenticated, landing = fa
   return <>
     <button className="primary-button" disabled={busy || (active && !status.authenticated)}
       onClick={() => { setError(''); if (status.authenticated) setOpen(true); else login(); }}>
-      {status.authenticated ? 'CareLink · Alege perioada' : busy || status.state === 'connecting' ? 'Se deschide CareLink…' : status.state === 'awaiting_login' ? 'Autentificare în CareLink…' : landing ? 'Login with CareLink' : 'Conectează CareLink'}
+      {status.authenticated ? 'CareLink · Alege perioada' : busy || status.state === 'connecting' ? 'Se deschide CareLink…' : status.state === 'awaiting_login' ? 'Autentificare în CareLink…' : 'Conectează CareLink'}
     </button>
     {!open && !status.authenticated && <div className="carelink-entry-feedback">
       {error && <p className="error" role="alert">{error}</p>}
