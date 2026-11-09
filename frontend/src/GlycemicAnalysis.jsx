@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { detectGlycemicEvents, extractEventContext, deterministicLabels, TAXONOMY } from './glycemic.js';
 import { carelinkRequest } from './carelink-api.js';
+import EpisodeAnnotation from './EpisodeAnnotation.jsx';
 const AI_ERRORS = {
   model_timeout: 'Modelul local a depășit timpul de așteptare. Reîncearcă după încărcare sau folosește un model local mai mic.',
   ollama_unreachable: 'Nu pot contacta Ollama. Verifică dacă serviciul local este pornit.',
@@ -72,5 +73,6 @@ export default function GlycemicAnalysis({ entries, eventId }) {
         <button className="secondary-button" disabled={busy}>Salvează revizuirea</button>
       </form>
     </>}
+    <EpisodeAnnotation key={eventId} entries={entries} eventId={eventId} />
   </section>;
 }

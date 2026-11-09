@@ -9,6 +9,7 @@ import TedMascot from './TedMascot.jsx';
 import { ChevronLeft, ChevronRight } from './Icons.jsx';
 import { carelinkRequest } from './carelink-api.js';
 import './styles.css';
+const TrainingLab = React.lazy(() => import('./TrainingLab.jsx'));
 
 const EMPTY = [];
 const WEEKDAYS = ['Lun', 'Mar', 'Mie', 'Joi', 'Vin', 'Sâm', 'Dum'];
@@ -140,6 +141,7 @@ function App() {
 
         <div className="import-controls"><CareLinkPanel onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : 'Importă CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
         {!entered && entries.length > 0 && <button className="text-button entry-continue" onClick={() => setEntered(true)}>Continuă cu datele încărcate <span aria-hidden="true">↗</span></button>}
+        <a className="text-button" href="./training.html" target="_blank" rel="noopener noreferrer">Laborator de date · fereastră separată ↗</a>
         {!entered && <p className="welcome-note">Conectează CareLink sau importă un fișier CSV pentru a începe.</p>}
       </section>
       {!entered && <aside className="welcome-art" aria-label="Fă cunoștință cu TeD"><div className="mascot-orbit"><img src={`${import.meta.env.BASE_URL}images/ted-bear.png`} alt="TeD, ursulețul tău cu o pompă de insulină" width="1254" height="1254" fetchPriority="high" /></div><div className="mascot-caption"><svg className="welcome-spark" viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M16 3v26M3 16h26M7 7l18 18M7 25 25 7" /></svg><div><strong>Fă cunoștință cu TeD.</strong><span>Your Type 1 bear analyst</span></div></div></aside>}
@@ -189,4 +191,6 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(window.location.pathname.endsWith('/training.html')
+  ? <React.Suspense fallback={<p role="status">Se deschide laboratorul…</p>}><TrainingLab /></React.Suspense>
+  : <App />);

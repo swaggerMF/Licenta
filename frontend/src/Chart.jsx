@@ -102,9 +102,9 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
       })}</g>
       {!compact && markers.map((event, index) => <g key={index}
         className={`treatment-marker treatment-${event.kind}`}
-        transform={`translate(${x(event.markerMinute ?? event.minute)}, ${event.kind === 'meal' ? height - margin.bottom - 14 : margin.top + 14})`}
+        transform={`translate(${x(event.markerMinute ?? event.minute)}, ${event.kind === 'meal' ? height - margin.bottom - 14 : margin.top + (event.kind === 'basal' ? 54 : 14)})`}
         tabIndex="0" role="button" aria-pressed={hover === event}
-        aria-label={`${event.kind === 'meal' ? 'Masă' : 'Insulină'} la ${event.time}`}
+        aria-label={`${event.markerLabel ?? (event.kind === 'meal' ? 'Masă' : 'Insulină')} la ${event.time}`}
         onPointerMove={pointer => pointer.stopPropagation()}
         onClick={() => setHover(event)}
         onKeyDown={key => { if (key.key === 'Enter' || key.key === ' ') { key.preventDefault(); setHover(event); } }}>
@@ -124,9 +124,9 @@ export default function Chart({ entries, ceiling, compact = false, endMinute = 1
         <foreignObject x={tooltipX} y={tooltipY} width={tooltipWidth} height="106">
           <div xmlns="http://www.w3.org/1999/xhtml" className="chart-tooltip" style={{ borderColor: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>
             <span className="tooltip-time">{labelAt ? labelAt(hover.minute) : hover.time}</span>
-            <strong style={{ color: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>{hover.kind === 'meal' ? `${hover.carbs} g glucide` : hover.kind === 'insulin' ? `${hover.units} U insulină` : hover.bg === null ? 'Fără glicemie' : `${hover.bg} mg/dL`}</strong>
+            <strong style={{ color: `var(--reading-${hover.bg === null ? 'missing' : hover.bg < 70 ? 'low' : hover.bg > 180 ? 'high' : 'ok'})` }}>{hover.tooltipValue ?? (hover.kind === 'meal' ? `${hover.carbs} g glucide` : hover.kind === 'insulin' ? `${hover.units} U insulină` : hover.bg === null ? 'Fără glicemie' : `${hover.bg} mg/dL`)}</strong>
             {!hover.kind && activeAt && <span className="tooltip-reason">Insulină activă teoretică: {activeAt(hover.minute)?.toFixed(2) ?? '—'} U</span>}
-            {hover.kind && <span className="tooltip-reason">{hover.kind === 'meal' ? 'Masă înregistrată' : 'Bolus administrat'}</span>}
+            {hover.kind && <span className="tooltip-reason">{hover.tooltipDescription ?? (hover.kind === 'meal' ? 'Masă înregistrată' : 'Bolus administrat')}</span>}
             {!hover.kind && (hover.bg === null || hover.event !== 'NONE') && <span className="tooltip-reason">{sensorReason(hover)}</span>}
           </div>
         </foreignObject>

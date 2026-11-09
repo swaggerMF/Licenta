@@ -6,6 +6,7 @@ import { parseCsvText } from './parser.mjs';
 import { validateRange } from './report-range.mjs';
 import { detectGlycemicEvents, extractEventContext } from '../src/glycemic.js';
 import { configuredService } from './glycemic-ai.mjs';
+import { AnnotationService } from './annotation-service.mjs';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -35,7 +36,7 @@ async function readJson(request) {
   catch { throw new Error('Cerere JSON invalidă.'); }
 }
 
-export function createAppServer({ connector = configuredCareLinkClient(), parseCsv = parseCsvText, glycemic = configuredService() } = {}) {
+export function createAppServer({ connector = configuredCareLinkClient(), parseCsv = parseCsvText, glycemic = configuredService(), annotations = new AnnotationService({ provider: glycemic.provider }) } = {}) {
   // One local browser/session per running application. Never expose this service publicly.
   let token = null;
   const server = createServer(async (request, response) => {
@@ -89,6 +90,19 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
       if (request.method === 'POST' && pathname === '/api/carelink/disconnect') {
         await connector.disconnect();
         return respond(response, 200, connector.status());
+      }
+      if (pathname === '/api/annotations' && request.method === 'GET') return respond(response, 200, await annotations.list());
+      if (pathname.startsWith('/api/annotations/') && request.method === 'POST') {
+        const body = await readJson(request);
+        if (pathname === '/api/annotations/list') return respond(response, 200, await annotations.list(body.source_dataset_id));
+        if (pathname === '/api/annotations/open-replace-bg') return respond(response, 200, await annotations.open({ ...body, source_format: 'replace-bg' }));
+        if (pathname === '/api/annotations/open') return respond(response, 200, await annotations.open(body));
+        if (pathname === '/api/annotations/get') return respond(response, 200, await annotations.envelope(await annotations.require(body.episode_id)));
+        if (pathname === '/api/annotations/save') return respond(response, 200, await annotations.save(body));
+        if (pathname === '/api/annotations/suggest') return respond(response, 200, await annotations.suggest(body));
+        if (pathname === '/api/annotations/history') return respond(response, 200, await annotations.history(body.episode_id));
+        if (pathname === '/api/annotations/delete') return respond(response, 200, await annotations.delete(body.episode_id));
+        if (pathname === '/api/annotations/export') return respond(response, 200, await annotations.export(body.source_dataset_id));
       }
       if (request.method === 'POST' && pathname === '/api/glycemic/classify') {
         const body = await readJson(request);

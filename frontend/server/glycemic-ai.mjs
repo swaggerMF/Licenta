@@ -167,6 +167,27 @@ export class OllamaProvider {
     this.timeoutMs = timeoutMs;
     this.modelId = model; this.endpoint = url.origin; this.fetch = fetchImpl;
   }
+  async structuredCompletion({ system, input, schema }) {
+    try {
+      const tags = await this.fetch(`${this.endpoint}/api/tags`, { signal: AbortSignal.timeout(3000), redirect: 'error' });
+      await checkedResponse(tags);
+      const installed = (await tags.json()).models?.find(model => model.name === this.modelId || model.name === `${this.modelId}:latest`);
+      if (!installed) throw new Error('model_not_installed');
+      if (installed.remote_host || installed.remote_model) throw new Error('local_model_required');
+      const content = JSON.stringify(input);
+      if (Buffer.byteLength(content + system + JSON.stringify(schema), 'utf8') > 48000) throw new Error('context_too_large');
+      const response = await this.fetch(`${this.endpoint}/api/chat`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs),
+        body: JSON.stringify({ model: this.modelId, stream: false, think: false,
+          options: { temperature: 0, num_predict: 4096, num_ctx: 32768 }, format: schema,
+          messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
+      });
+      await checkedResponse(response);
+      const envelope = await response.json();
+      if (envelope.done_reason === 'length') throw new Error('model_output_truncated');
+      try { return JSON.parse(envelope.message?.content); } catch { throw new Error('malformed_json'); }
+    } catch (error) { throw providerFailure(error); }
+  }
   async classify(context) {
     // Verify that the selected model is installed locally before sending any context.
     try {
