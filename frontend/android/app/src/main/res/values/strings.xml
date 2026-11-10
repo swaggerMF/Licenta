@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TeD</string>
+    <string name="title_activity_main">TeD</string>
+    <string name="package_name">ro.licenta.ted</string>
+    <string name="custom_url_scheme">ro.licenta.ted</string>
+</resources>

@@ -14,14 +14,23 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test src/*.test.js server/*.test.mjs",
-    "glycemic:demo": "node scripts/glycemic.mjs --demo --provider mock"
+    "glycemic:demo": "node scripts/glycemic.mjs --demo --provider mock",
+    "android:web": "vite build --mode android",
+    "android:sync": "npm run android:web && cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.10",
+    "@capacitor/core": "^7.6.10",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/share": "^7.0.4",
     "playwright": "^1.64.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.10",
     "vite": "^6.1.0"
   }
 }

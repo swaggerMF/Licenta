@@ -1,3 +1,5 @@
+import { STANDALONE } from './platform.js';
+
 const CONNECTION_MESSAGE = 'Conexiunea cu serverul local s-a întrerupt. Verifică terminalul cu npm run dev.';
 
 function connectionError(message = CONNECTION_MESSAGE) {
@@ -6,7 +8,29 @@ function connectionError(message = CONNECTION_MESSAGE) {
   return error;
 }
 
+let localBackend;
+async function localRequest(path, body, signal, timeoutMs) {
+  if (!localBackend) localBackend = Promise.all([import('./local-backend/index.js'), import('./local-backend/kv.js')])
+    .then(([{ createLocalBackend }, { IndexedDbKV }]) => createLocalBackend({ kv: new IndexedDbKV() }));
+  const backend = await localBackend;
+  let cleanup;
+  // Abort/timeout only stop waiting; as with the HTTP server, a started write may still complete.
+  const stopped = new Promise((_, reject) => {
+    const abort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    if (signal?.aborted) return abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(() => reject(new Error('Operația a durat prea mult. Reîncearcă.')), timeoutMs);
+    cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); };
+  });
+  try { return await Promise.race([backend.handle(path, body), stopped]); }
+  catch (error) {
+    if (error?.message === 'model_timeout') throw new Error('Modelul Ollama nu a terminat în timpul alocat. Reîncearcă sau mărește timpul în Setări.');
+    throw error;
+  } finally { cleanup?.(); }
+}
+
 export async function carelinkRequest(path, body, signal, timeoutMs = 15000) {
+  if (STANDALONE) return localRequest(path, body, signal, timeoutMs);
   const controller = new AbortController();
   const cancel = () => controller.abort(signal.reason);
   if (signal?.aborted) cancel();

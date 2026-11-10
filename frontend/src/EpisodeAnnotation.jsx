@@ -1,6 +1,7 @@
 import { ANNOTATION_REQUEST_TIMEOUT_MS } from './ai-timeouts.js';
 import React, { useEffect, useId, useState } from 'react';
 import { carelinkRequest } from './carelink-api.js';
+import { saveTextFile } from './save-file.js';
 import { ANNOTATION_TAXONOMY, SOURCES, CERTAINTIES, CAUSAL_STATUSES, newAnnotation, validateAnnotations, validateFacts } from './annotation-schema.js';
 import './annotations.css';
 import { studyLabel } from './replace-bg-episodes.js';
@@ -75,9 +76,7 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
     setDirty(true);
   }
   function download(file) {
-    const url = URL.createObjectURL(new Blob([file.content], { type: `${file.type};charset=utf-8` }));
-    const link = window.document.createElement('a'); link.href = url; link.download = file.name; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveTextFile(file.name, file.content, file.type).catch(error => { if (!/cancel/i.test(error?.message || '')) setMessage(`Exportul nu a putut fi salvat: ${error.message}`); });
   }
   const explanationChanged = document && text !== document.user_explanation.text;
   const approvalIssues = [];

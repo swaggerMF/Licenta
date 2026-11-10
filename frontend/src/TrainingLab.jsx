@@ -5,6 +5,7 @@ import { studyLabel, studyTime } from './replace-bg-episodes.js';
 const EMPTY = [];
 import { stats } from './data.js';
 import { trainingCsv, treatmentCsv, selectGlucoseDay } from './replace-bg.js';
+import { saveTextFile } from './save-file.js';
 import './training.css';
 
 export default function TrainingLab() {
@@ -82,10 +83,9 @@ export default function TrainingLab() {
     next.postMessage({ type: 'index', files });
   }
   function exportDay(events = false) {
-    const url = URL.createObjectURL(new Blob([events ? treatmentCsv(treatments) : trainingCsv(entries)], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url;
-    link.download = `replace-bg-${participant.replace(/[^a-z0-9_-]/gi, '_')}-day-${day}${events ? '-events' : ''}.csv`;
-    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const name = `replace-bg-${participant.replace(/[^a-z0-9_-]/gi, '_')}-day-${day}${events ? '-events' : ''}.csv`;
+    saveTextFile(name, events ? treatmentCsv(treatments) : trainingCsv(entries), 'text/csv')
+      .catch(reason => { if (!/cancel/i.test(reason?.message || '')) setError(`Exportul nu a putut fi salvat: ${reason.message}`); });
   }
   return <main className="training-lab">
     <header className="lab-heading"><div><a className="lab-back" href="./">TeD · Aplicația principală</a><h1>Laborator de date</h1><p>Explorează REPLACE-BG și pregătește datele pentru antrenare.</p></div><span className="lab-badge">Spațiu de cercetare</span></header>

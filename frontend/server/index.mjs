@@ -7,6 +7,7 @@ import { validateRange } from './report-range.mjs';
 import { detectGlycemicEvents, extractEventContext } from '../src/glycemic.js';
 import { configuredService } from './glycemic-ai.mjs';
 import { AnnotationService } from './annotation-service.mjs';
+import { AnnotationStore } from './annotation-store.mjs';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -36,7 +37,7 @@ async function readJson(request) {
   catch { throw new Error('Cerere JSON invalidă.'); }
 }
 
-export function createAppServer({ connector = configuredCareLinkClient(), parseCsv = parseCsvText, glycemic = configuredService(), annotations = new AnnotationService({ provider: glycemic.provider }) } = {}) {
+export function createAppServer({ connector = configuredCareLinkClient(), parseCsv = parseCsvText, glycemic = configuredService(), annotations = new AnnotationService({ store: new AnnotationStore(), provider: glycemic.provider }) } = {}) {
   // One local browser/session per running application. Never expose this service publicly.
   let token = null;
   const server = createServer(async (request, response) => {

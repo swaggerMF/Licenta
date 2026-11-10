@@ -8,6 +8,7 @@ import CareLinkPanel from './CareLinkPanel.jsx';
 import TedMascot from './TedMascot.jsx';
 import { ChevronLeft, ChevronRight } from './Icons.jsx';
 import { carelinkRequest } from './carelink-api.js';
+import { STANDALONE } from './platform.js';
 import './styles.css';
 const TrainingLab = React.lazy(() => import('./TrainingLab.jsx'));
 
@@ -77,10 +78,14 @@ function App() {
   }
   useEffect(() => {
     let active = true;
-    fetch(`${import.meta.env.BASE_URL}data.json`).then(response => {
-      if (!response.ok) throw new Error('Datele locale nu au putut fi încărcate. Poți importa un CSV.');
-      return response.json();
-    }).then(data => { if (active) loadEntries(data, { focus: !dataLoaded.current }); })
+    // Android: data previously imported on this phone. Desktop: data.json from scripts/export-data.mjs.
+    const initial = STANDALONE
+      ? carelinkRequest('/api/carelink/entries').then(result => result.entries)
+      : fetch(`${import.meta.env.BASE_URL}data.json`).then(response => {
+        if (!response.ok) throw new Error('Datele locale nu au putut fi încărcate. Poți importa un CSV.');
+        return response.json();
+      });
+    initial.then(data => { if (active) loadEntries(data, { focus: !dataLoaded.current }); })
       .catch(() => {
         if (active && !dataLoaded.current) setError('Datele inițiale nu au putut fi încărcate. Verifică dacă aplicația locală rulează sau importă un CSV.');
       })
@@ -139,19 +144,19 @@ function App() {
           </div>
         </div>
 
-        <div className="import-controls"><CareLinkPanel onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : 'Importă CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
+        <div className="import-controls">{!STANDALONE && <CareLinkPanel onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} />}<button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : 'Importă CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept={STANDALONE ? '.csv,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel,text/plain' : '.csv,text/csv'} onChange={importFile} /></div>
         {!entered && entries.length > 0 && <button className="text-button entry-continue" onClick={() => setEntered(true)}>Continuă cu datele încărcate <span aria-hidden="true">↗</span></button>}
-        {!entered && <a className="training-link" href="./training.html" target="_blank" rel="noopener noreferrer">Laborator de date · fereastră separată ↗</a>}
-        {!entered && <p className="welcome-note">Conectează CareLink sau importă un fișier CSV pentru a începe.</p>}
+        {!entered && <a className="training-link" href="./training.html" {...(STANDALONE ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>Laborator de date · fereastră separată ↗</a>}
+        {!entered && <p className="welcome-note">{STANDALONE ? 'Exportă CSV-ul din CareLink și importă-l pentru a începe. Datele rămân pe telefon.' : 'Conectează CareLink sau importă un fișier CSV pentru a începe.'}</p>}
       </section>
       {!entered && <aside className="welcome-art" aria-label="Fă cunoștință cu TeD"><div className="mascot-orbit"><img src={`${import.meta.env.BASE_URL}images/ted-bear.png`} alt="TeD, ursulețul tău cu o pompă de insulină" width="1254" height="1254" fetchPriority="high" /></div><div className="mascot-caption"><div><strong>Fă cunoștință cu TeD.</strong><span>Your Type 1 bear analyst</span></div></div></aside>}
       {!entered && <footer className="welcome-footer"><span>Un pic de context pentru fiecare zi.</span><span>Calendar · Tendințe · Episoade</span></footer>}
-      {entered && <nav className="dashboard-nav" aria-label="Navigare principală">{[['dashboard', 'Dashboard'], ['setari', 'Setări'], ['explicatii', 'Explicații']].map(([key, label]) => <a key={key} href={`#${key}`} aria-current={page === key ? 'page' : undefined}>{label}</a>)}<a className="training-link" href="./training.html" target="_blank" rel="noopener noreferrer">Laborator de date ↗</a></nav>}
-      {entered && page === 'setari' && <Settings hours={hours} onHoursChange={changeHours} storageError={storageError} />}
+      {entered && <nav className="dashboard-nav" aria-label="Navigare principală">{[['dashboard', 'Dashboard'], ['setari', 'Setări'], ['explicatii', 'Explicații']].map(([key, label]) => <a key={key} href={`#${key}`} aria-current={page === key ? 'page' : undefined}>{label}</a>)}<a className="training-link" href="./training.html" {...(STANDALONE ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>Laborator de date ↗</a></nav>}
+      {entered && page === 'setari' && <Settings hours={hours} onHoursChange={changeHours} storageError={storageError} onDataCleared={() => { setEntries([]); setSelected(''); }} />}
       {entered && page === 'explicatii' && <Explanations />}
       <div hidden={entered && page !== 'dashboard'}>
       {error && <div className="error" role="alert">{error}</div>}
-      {entered && (loading ? <div className="empty-state" role="status">Se încarcă măsurătorile…</div> : !entries.length ? <div className="empty-state"><h2>Alege perioada din CareLink.</h2><p>Deschide „CareLink · Alege perioada” sau importă un CSV.</p></div> : <>
+      {entered && (loading ? <div className="empty-state" role="status">Se încarcă măsurătorile…</div> : !entries.length ? <div className="empty-state"><h2>{STANDALONE ? 'Importă un export CareLink.' : 'Alege perioada din CareLink.'}</h2><p>{STANDALONE ? 'Folosește „Importă CSV” cu fișierul exportat din CareLink.' : 'Deschide „CareLink · Alege perioada” sau importă un CSV.'}</p></div> : <>
         <div className="dashboard-layout">
           <div className="dashboard-primary">
         <section className="detail-panel day-focus" aria-label="Detaliile zilei selectate">

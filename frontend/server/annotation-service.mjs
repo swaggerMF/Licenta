@@ -1,11 +1,9 @@
 import { replaceBgEpisodeContext } from '../src/replace-bg-episodes.js';
-import { createHash } from 'node:crypto';
+import { hashJson as hash } from '../src/sha256.js';
 import { detectGlycemicEvents, extractEventContext, normalizedObservations, deterministicLabels } from '../src/glycemic.js';
 import { ANNOTATION_SCHEMA_VERSION, ANNOTATION_TAXONOMY_VERSION, boundedText, validateAnnotations, validateFacts } from '../src/annotation-schema.js';
-import { AnnotationStore } from './annotation-store.mjs';
 import { suggestAnnotations } from './annotation-llm.mjs';
 import { exportAnnotations } from './annotation-export.mjs';
-const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function pseudonym(value) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new Error('Folosește identificatori pseudonimi de 1–80 caractere: litere, cifre, _ sau -.');
   return value;
@@ -17,8 +15,13 @@ function validateEntries(entries) {
     || (row.units != null && (typeof row.units !== 'number' || !Number.isFinite(row.units)))
     || (row.carbs != null && (typeof row.carbs !== 'number' || !Number.isFinite(row.carbs))))) throw new Error('Observații de episod invalide.');
 }
+// No Node APIs: the same service runs in the Android app with an IndexedDB store.
+// store: AnnotationStore (SQLite, server) or IndexedDbAnnotationStore (src/local-backend).
 export class AnnotationService {
-  constructor({ store = new AnnotationStore(), provider = null } = {}) { this.store = store; this.provider = provider; }
+  constructor({ store, provider = null } = {}) {
+    if (!store) throw new Error('AnnotationService requires a store.');
+    this.store = store; this.provider = provider;
+  }
   async require(id) {
     if (typeof id !== 'string' || !/^ann-[a-f0-9]{64}$/.test(id)) throw new Error('Identificator de adnotare invalid.');
     const document = await this.store.get(id);
