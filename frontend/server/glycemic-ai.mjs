@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_TIMEOUT_MS, MAX_MODEL_TIMEOUT_MS } from '../src/ai-timeouts.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { deterministicLabels, TAXONOMY } from '../src/glycemic.js';
@@ -159,15 +160,15 @@ export class MockProvider {
   }
 }
 export class OllamaProvider {
-  constructor({ model = process.env.GLYCEMIC_MODEL, endpoint = process.env.GLYCEMIC_OLLAMA_URL || 'http://127.0.0.1:11434', fetchImpl = fetch, timeoutMs = Number(process.env.GLYCEMIC_TIMEOUT_MS || 60000) } = {}) {
+  constructor({ model = process.env.GLYCEMIC_MODEL, endpoint = process.env.GLYCEMIC_OLLAMA_URL || 'http://127.0.0.1:11434', fetchImpl = fetch, timeoutMs = Number(process.env.GLYCEMIC_TIMEOUT_MS || DEFAULT_MODEL_TIMEOUT_MS) } = {}) {
     if (!model || !/^[a-zA-Z0-9_.:/-]{1,150}$/.test(model) || /cloud/i.test(model)) throw new Error('local_model_required');
     const url = new URL(endpoint);
     if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('loopback_endpoint_required');
-    if (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) throw new Error('invalid_timeout');
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > MAX_MODEL_TIMEOUT_MS) throw new Error('invalid_timeout');
     this.timeoutMs = timeoutMs;
     this.modelId = model; this.endpoint = url.origin; this.fetch = fetchImpl;
   }
-  async structuredCompletion({ system, input, schema }) {
+  async structuredCompletion({ system, input, schema, compact = false, onMetrics }) {
     try {
       const tags = await this.fetch(`${this.endpoint}/api/tags`, { signal: AbortSignal.timeout(3000), redirect: 'error' });
       await checkedResponse(tags);
@@ -175,16 +176,18 @@ export class OllamaProvider {
       if (!installed) throw new Error('model_not_installed');
       if (installed.remote_host || installed.remote_model) throw new Error('local_model_required');
       const content = JSON.stringify(input);
-      if (Buffer.byteLength(content + system + JSON.stringify(schema), 'utf8') > 48000) throw new Error('context_too_large');
+      const inputBytes = Buffer.byteLength(content + system + JSON.stringify(schema), 'utf8');
+      if (inputBytes > (compact ? 12000 : 48000)) throw new Error('context_too_large');
       const response = await this.fetch(`${this.endpoint}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs),
-        body: JSON.stringify({ model: this.modelId, stream: false, think: false,
-          options: { temperature: 0, num_predict: 4096, num_ctx: 32768 }, format: schema,
+        body: JSON.stringify({ model: this.modelId, stream: false, think: false, keep_alive: '10m',
+          options: { temperature: 0, num_predict: compact ? 768 : 4096, num_ctx: compact ? 8192 : 32768 }, format: schema,
           messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
       });
       await checkedResponse(response);
       const envelope = await response.json();
       if (envelope.done_reason === 'length') throw new Error('model_output_truncated');
+      onMetrics?.({ input_bytes: inputBytes, total_ms: Math.round((envelope.total_duration || 0) / 1e6), load_ms: Math.round((envelope.load_duration || 0) / 1e6), prompt_ms: Math.round((envelope.prompt_eval_duration || 0) / 1e6), generation_ms: Math.round((envelope.eval_duration || 0) / 1e6), input_tokens: envelope.prompt_eval_count, output_tokens: envelope.eval_count });
       try { return JSON.parse(envelope.message?.content); } catch { throw new Error('malformed_json'); }
     } catch (error) { throw providerFailure(error); }
   }

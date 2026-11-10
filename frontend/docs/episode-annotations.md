@@ -1,10 +1,43 @@
 # Episode annotation dataset (schema 1.0)
 
-Open a confirmed episode in the normal CareLink application, then open **Explicația și adnotarea episodului**. This extends `GlycemicAnalysis` and does not replace classification/review. The REPLACE-BG laboratory integrates this workflow in **Episoade de adnotat**, below the glucose chart. Select an episode and click **Editează adnotarea**; patient `replace-bg-<PtID>` and collection `replace-bg` are assigned automatically. **Adnotări salvate și exporturi** accesses persistent snapshots even before loading a source file. Laboratory archives and exports are scoped to the Replace-BG collection.
+Open a confirmed episode in the normal CareLink application, then open **Adnotează episodul**. This extends `GlycemicAnalysis` and does not replace classification/review. The REPLACE-BG laboratory integrates this workflow in **Episoade de adnotat**, below the glucose chart. Select an episode and click **Editează adnotarea**; patient `replace-bg-<PtID>` and collection `replace-bg` are assigned automatically. **Adnotări salvate și exporturi** accesses persistent snapshots even before loading a source file. Laboratory archives and exports are scoped to the Replace-BG collection.
 
 Replace-BG detection reads the participant's full CGM series in a worker and lists episodes intersecting the selected study day, including episodes crossing midnight. Only the chosen episode and surrounding source days are sent to the local backend for validation and annotation. Original files remain unchanged. Context uses the detector's 240 minutes before and 180 minutes after; raw source rows and study-day coordinates are preserved. An internal 2000-01-01 origin is exclusively a computational coordinate, never a real measurement date; UI displays study days. Carbohydrates retain unknown source units and are not treated as grams. Only recorded normal/injected bolus components are normalized as instantaneous insulin; extended components and basal records are preserved separately as observations. No total daily insulin or validated IOB is inferred.
 
 On this workstation the persistent database is `/home/vlad/licenta/frontend/.private/annotations/episodes.sqlite`, created on first annotation/archive access. It stores episodes, explanations, labels, original context, suggestions and revision history. Reloading the laboratory clears source file handles but not this database. Downloaded exports go to the browser's chosen download folder.
+
+## AI proposal and review queue
+
+The editor now supports local AI proposals without a written user account. Start the server with `GLYCEMIC_AI=ollama` and `GLYCEMIC_MODEL` set to the exact name of an installed local model. Existing loopback-only Ollama checks and timeout limits still apply.
+
+1. Open the episodes you want to annotate once so their context is saved locally. The queue operates on saved snapshots, not every episode in imported source files.
+2. Click **Arată episoadele de revizuit**, then **Pregătește până la 5 propuneri**. Requests run sequentially. Generation skips approved episodes, changed contexts and episodes with pending proposals. Stop prevents further requests after the current request finishes. A provider error stops the batch; already generated proposals remain saved.
+3. Click **Revizuiește**. The proposal shows its own saved-context CGM graph, the original user account, editable AI justification and labels, and extracted quoted facts. Remove incorrect labels/facts or edit labels and descriptions.
+4. Explicitly confirm the entire displayed candidate and select **Aprobă propunerea și salvează**, or reject it. Approval replaces draft labels/facts with the displayed candidate (the UI warns when labels already exist); prior versions remain in revision history. Rejection preserves existing annotations and the user account. Manual annotation remains available in an expandable section.
+
+Up to three reviewed/current examples of the same episode type and time-axis kind are selected by a normalized distance over duration, glucose range/slope, missingness and recorded treatments. Self, identical contexts and overlapping windows for the same patient are excluded. Examples include reviewed labels, bounded user accounts and, where available, reviewed AI justifications. They are analogies, not evidence for the new episode. No minimum of 100 examples is enforced; zero eligible examples is shown explicitly.
+
+The prompt requires a separate rationale and preserves uncertainty. Without a user account, runtime validation restricts labels to uncertainty and selected observable patterns; it rejects reported facts with invented quotes and evidence references outside the target context. This does not prove every generated sentence correct: human review is required.
+
+Approval uses a revision-checked transaction, rejects changed narratives/contexts and already approved episodes, and cannot silently confirm an old proposal. Stored suggestions remain unchanged; decisions are appended in `suggestion_reviews`. Edited AI text is stored in `ai_justification`, with its original text, suggestion ID, edit flag and review metadata. It never becomes `user_explanation` or `original_user_explanation`. Manual changes invalidate the AI justification's reviewed flag. Full provenance is included in `episodes.jsonl`; only approved/current episode labels enter `annotations.csv`.
+
+Before using proposals at scale, evaluate them on independently reviewed episodes with those patients excluded from the example pool. Retrieval supports `excludePatients` for evaluation; ordinary interactive retrieval is not a held-out evaluation. Unit/integration tests use synthetic records and a fake local provider, and do not measure real-model annotation quality. No fine-tuning is performed.
+
+## Annotation is not training
+
+The editor now presents three steps: describe known context, choose and explicitly review readable labels, then save a draft or approve the example. AI suggestions, extracted facts, provenance, evidence and archive/export tools remain available in expandable sections. The translated label names do not change stored taxonomy codes or export schemas.
+
+For a first example:
+
+1. Select an episode and open its annotation. Replace-BG supplies identity automatically; CareLink needs a stable patient pseudonym and collection.
+2. Write only known context. With no participant account, an empty explanation is valid; choose “Nu cunosc contextul” or “Date insuficiente” instead of inferring a meal or missed bolus from a curve.
+3. Add a label and review it explicitly. Extracted facts and AI suggestions are optional. Any added facts must also be reviewed.
+4. Click “Aprobă și salvează episodul”. A draft is saved work, not an approved training example.
+5. Open “Arhivă, export și stocare” to prepare and download the export.
+
+There is no model-training command or training UI in this application. Opening an episode runs detection; requesting AI suggestions runs inference; approving an annotation records a reviewed example. None updates model weights.
+
+For a future numeric classifier, join `features.csv` to approved labels in `annotations.csv` using `episode_id`, retaining multiple labels per episode. Keep patients disjoint across training, validation and test sets using `patient_id`, and keep overlapping snapshots together. With only one patient, a patient-disjoint evaluation is not possible. Decide the prediction target first: unknown context is not a known physiological cause, and reviewed hypotheses are not established causal truth. Do not treat drafts or `weak_labels.csv` as ground truth. Training and evaluation must be implemented as a separate pipeline; exported examples are its input, not a trained model.
 
 ## Local workflow
 

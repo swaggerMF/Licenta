@@ -1,3 +1,4 @@
+import { CLASSIFICATION_REQUEST_TIMEOUT_MS } from './ai-timeouts.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { detectGlycemicEvents, extractEventContext, deterministicLabels, TAXONOMY } from './glycemic.js';
 import { carelinkRequest } from './carelink-api.js';
@@ -31,7 +32,7 @@ export default function GlycemicAnalysis({ entries, eventId }) {
     setBusy(true); setMessage('');
     try {
       await carelinkRequest('/api/carelink/status');
-      const response = await carelinkRequest('/api/glycemic/classify', { entries, event_id: eventId }, undefined, 135000);
+      const response = await carelinkRequest('/api/glycemic/classify', { entries, event_id: eventId }, undefined, CLASSIFICATION_REQUEST_TIMEOUT_MS);
       setResult(response); setLabels(response.classification.labels);
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }

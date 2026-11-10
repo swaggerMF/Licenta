@@ -34,6 +34,7 @@ export async function carelinkRequest(path, body, signal, timeoutMs = 15000) {
     }
     if (!response.ok) {
       if (response.status >= 500) throw connectionError();
+      if (data?.error === 'model_timeout') throw new Error('Modelul local nu a terminat în timpul alocat. Reîncearcă; pentru mai mult timp, repornește serverul cu GLYCEMIC_TIMEOUT_MS=300000.');
       throw new Error(data?.error || 'Cererea către serverul local nu a putut fi finalizată.');
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw connectionError();

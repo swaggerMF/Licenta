@@ -84,6 +84,7 @@ export class AnnotationService {
     const document = { ...current, user_explanation: { text, language, source: 'USER_REPORTED' },
       original_user_explanation: current.original_user_explanation ?? (text.trim() ? { text, language, source: 'USER_REPORTED', saved_at: now } : null),
       annotations, reported_facts: facts, annotation_status: body.status,
+      ...(current.ai_justification ? { ai_justification: { ...current.ai_justification, reviewed: false } } : {}),
       linkage_status: body.status === 'reviewed' && body.acknowledge_changed_context === true ? 'current' : current.linkage_status,
       review: { reviewed_by: body.status === 'reviewed' ? 'USER' : null, reviewed_at: body.status === 'reviewed' ? now : null },
       updated_at: now, revision: current.revision + 1 };
@@ -92,9 +93,39 @@ export class AnnotationService {
   async suggest(body) {
     const current = await this.require(body.episode_id);
     if (body.revision !== current.revision) throw new Error('Revizie schimbată. Redeschide episodul.');
-    const batch = await suggestAnnotations(this.provider, current);
+    const batch = await suggestAnnotations(this.provider, current, await this.store.list());
     const document = { ...current, suggestions: [...current.suggestions, { ...batch, suggestion_id: hash(batch), explanation_revision: current.revision,
       explanation_text: current.user_explanation.text }], updated_at: new Date().toISOString(), revision: current.revision + 1 };
+    return this.envelope(await this.store.save(document, current.revision));
+  }
+  async reviewSuggestion(body) {
+    const current = await this.require(body.episode_id);
+    if (body.revision !== current.revision) throw new Error('Revizie schimbată. Redeschide episodul.');
+    const batch = current.suggestions.find(item => item.suggestion_id === body.suggestion_id);
+    if (!batch || (current.suggestion_reviews || []).some(r => r.suggestion_id === body.suggestion_id)) throw new Error('Propunerea nu mai este disponibilă pentru revizuire.');
+    if (!['approved', 'rejected'].includes(body.decision)) throw new Error('Decizie invalidă.');
+    const now = new Date().toISOString();
+    let changes = {};
+    if (body.decision === 'approved') {
+      if (body.confirm_review !== true) throw new Error('Confirmă verificarea etichetelor, faptelor și justificării.');
+      if (batch.explanation_text !== current.user_explanation.text) throw new Error('Relatarea a fost modificată. Generează o propunere nouă.');
+      if (current.linkage_status !== 'current') throw new Error('Reverifică mai întâi contextul modificat în editorul manual.');
+      if (current.annotation_status === 'reviewed') throw new Error('Episodul este deja aprobat. Folosește editorul manual pentru modificări.');
+      const rationale = boundedText(body.rationale, 4000, 'justificare AI');
+      if (!rationale.trim()) throw new Error('Completează justificarea.');
+      // The single explicit confirmation reviews the entire displayed candidate, never a hidden batch.
+      const annotations = validateAnnotations(body.annotations, current.context).map(row => ({ ...row,
+        source: 'MACHINE_INFERRED', reviewed: true, certainty: row.certainty === 'UNKNOWN' ? 'UNKNOWN' : 'UNCERTAIN' }));
+      if (!annotations.length) throw new Error('Păstrează cel puțin o etichetă, inclusiv context necunoscut.');
+      const facts = validateFacts(body.reported_facts, current.user_explanation.text).map(row => ({ ...row, reviewed: true }));
+      changes = { annotations, reported_facts: facts, annotation_status: 'reviewed',
+        ai_justification: { text: rationale, source: 'MACHINE_INFERRED', suggestion_id: batch.suggestion_id,
+          original_text: batch.rationale || '', edited_by_user: rationale !== batch.rationale, reviewed: true, reviewed_at: now },
+        review: { reviewed_by: 'USER', reviewed_at: now } };
+    }
+    const document = { ...current, ...changes, suggestion_reviews: [...(current.suggestion_reviews || []),
+      { suggestion_id: batch.suggestion_id, decision: body.decision, reviewed_at: now }],
+      revision: current.revision + 1, updated_at: now };
     return this.envelope(await this.store.save(document, current.revision));
   }
   async export(datasetId) {
@@ -106,6 +137,6 @@ export class AnnotationService {
   async list(datasetId) {
     if (datasetId !== undefined) pseudonym(datasetId);
     return { episodes: (await this.store.list()).filter(d => datasetId === undefined || d.source_dataset_id === datasetId).map(d => ({ episode_id: d.episode_id, patient_id: d.patient_id, source_dataset_id: d.source_dataset_id,
-      start_at: d.context.event.start_at, end_at: d.context.event.end_at, status: d.annotation_status, linkage_status: d.linkage_status, revision: d.revision, time_axis: d.context.time_axis?.kind || 'DEVICE_LOCAL' })) };
+      start_at: d.context.event.start_at, end_at: d.context.event.end_at, status: d.annotation_status, linkage_status: d.linkage_status, revision: d.revision, time_axis: d.context.time_axis?.kind || 'DEVICE_LOCAL', pending_suggestions: d.suggestions.filter(s => !(d.suggestion_reviews || []).some(r => r.suggestion_id === s.suggestion_id) && s.explanation_text === d.user_explanation.text).length })) };
   }
 }

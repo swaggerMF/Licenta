@@ -135,18 +135,18 @@ function App() {
         <div className={entered ? 'ted-brand ted-dashboard-brand' : 'ted-brand'}>
           {entered && <TedMascot onToday={() => { scrollToToday.current = true; selectDay(dateKey(new Date())); }} />}
           <div>
-          {entered ? <><h1>TeD</h1><p className="ted-dashboard-caption">Your Type 1 bear analyst</p></> : <><p className="section-eyebrow">O zi. Un tipar. Mai multă claritate.</p><h1 className="welcome-title">Datele tale.<br />O perspectivă <em>mai clară.</em></h1><p className="ted-tagline">Un mic companion pentru imaginea de ansamblu. Explorează glicemia, mesele și insulina, zi cu zi.</p></>}
+          {entered ? <><h1>TeD</h1><p className="ted-dashboard-caption">Your Type 1 bear analyst</p></> : <><h1 className="welcome-title">Datele tale.<br />O perspectivă <em>mai clară.</em></h1><p className="ted-tagline">Un mic companion pentru imaginea de ansamblu. Explorează glicemia, mesele și insulina, zi cu zi.</p></>}
           </div>
         </div>
 
         <div className="import-controls"><CareLinkPanel onAuthenticated={() => setEntered(true)} onEntries={(data, options) => { loadEntries(data, options); setEntered(true); }} /><button className={entered ? 'secondary-button' : 'secondary-button entry-import'} onClick={() => fileRef.current.click()} disabled={loading || importing}>{importing ? 'Se importă…' : 'Importă CSV'}</button><input ref={fileRef} className="visually-hidden" aria-label="Importă fișier CSV" type="file" accept=".csv,text/csv" onChange={importFile} /></div>
         {!entered && entries.length > 0 && <button className="text-button entry-continue" onClick={() => setEntered(true)}>Continuă cu datele încărcate <span aria-hidden="true">↗</span></button>}
-        <a className="text-button" href="./training.html" target="_blank" rel="noopener noreferrer">Laborator de date · fereastră separată ↗</a>
+        {!entered && <a className="training-link" href="./training.html" target="_blank" rel="noopener noreferrer">Laborator de date · fereastră separată ↗</a>}
         {!entered && <p className="welcome-note">Conectează CareLink sau importă un fișier CSV pentru a începe.</p>}
       </section>
-      {!entered && <aside className="welcome-art" aria-label="Fă cunoștință cu TeD"><div className="mascot-orbit"><img src={`${import.meta.env.BASE_URL}images/ted-bear.png`} alt="TeD, ursulețul tău cu o pompă de insulină" width="1254" height="1254" fetchPriority="high" /></div><div className="mascot-caption"><svg className="welcome-spark" viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M16 3v26M3 16h26M7 7l18 18M7 25 25 7" /></svg><div><strong>Fă cunoștință cu TeD.</strong><span>Your Type 1 bear analyst</span></div></div></aside>}
+      {!entered && <aside className="welcome-art" aria-label="Fă cunoștință cu TeD"><div className="mascot-orbit"><img src={`${import.meta.env.BASE_URL}images/ted-bear.png`} alt="TeD, ursulețul tău cu o pompă de insulină" width="1254" height="1254" fetchPriority="high" /></div><div className="mascot-caption"><div><strong>Fă cunoștință cu TeD.</strong><span>Your Type 1 bear analyst</span></div></div></aside>}
       {!entered && <footer className="welcome-footer"><span>Un pic de context pentru fiecare zi.</span><span>Calendar · Tendințe · Episoade</span></footer>}
-      {entered && <nav className="dashboard-nav" aria-label="Navigare principală">{[['dashboard', 'Dashboard'], ['setari', 'Setări'], ['explicatii', 'Explicații']].map(([key, label]) => <a key={key} href={`#${key}`} aria-current={page === key ? 'page' : undefined}>{label}</a>)}</nav>}
+      {entered && <nav className="dashboard-nav" aria-label="Navigare principală">{[['dashboard', 'Dashboard'], ['setari', 'Setări'], ['explicatii', 'Explicații']].map(([key, label]) => <a key={key} href={`#${key}`} aria-current={page === key ? 'page' : undefined}>{label}</a>)}<a className="training-link" href="./training.html" target="_blank" rel="noopener noreferrer">Laborator de date ↗</a></nav>}
       {entered && page === 'setari' && <Settings hours={hours} onHoursChange={changeHours} storageError={storageError} />}
       {entered && page === 'explicatii' && <Explanations />}
       <div hidden={entered && page !== 'dashboard'}>

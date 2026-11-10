@@ -396,7 +396,7 @@
 
 /* TeD visual system: calm blue, warm neutral surfaces, clear data hierarchy. */
 :root {
-  --page: #f5f7fa;
+  --page: #f6f7f8;
   --surface: #fff;
   --ink: #24374a;
   --muted: #5d7083;
@@ -405,7 +405,7 @@
   --brand-soft: #eaf2f8;
   --border: #dde5ed;
   --hover: #edf3f8;
-  --shadow: 0 4px 24px #273f5706;
+  --shadow: none;
   color: var(--ink);
   background: var(--page);
 }
@@ -419,15 +419,15 @@
   --brand-soft: #243c51;
   --border: #34495e;
   --hover: #263d51;
-  --shadow: 0 4px 24px #00000012;
+  --shadow: none;
   background: var(--page);
   color: var(--ink);
 }
 body { min-width: 320px; }
 button, a, input, select, summary, textarea { touch-action: manipulation; }
 :is(button, a, input, select, summary, textarea):focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; }
-.primary-button, .secondary-button { min-height: 46px; border-radius: 10px; padding: 12px 20px; font-size: 13px; }
-.primary-button, [data-theme='dark'] .primary-button { background: var(--brand); border-color: var(--brand); color: var(--on-brand); box-shadow: 0 3px 8px #153c5a12; }
+.primary-button, .secondary-button { min-height: 46px; border-radius: 8px; padding: 12px 20px; font-size: 13px; }
+.primary-button, [data-theme='dark'] .primary-button { background: var(--brand); border-color: var(--brand); color: var(--on-brand); box-shadow: none; }
 .primary-button:hover:not(:disabled), [data-theme='dark'] .primary-button:hover:not(:disabled) { background: var(--brand); filter: brightness(.92); }
 .secondary-button, [data-theme='dark'] .secondary-button { color: var(--ink); border-color: var(--border); background: var(--surface); }
 .secondary-button:hover:not(:disabled), [data-theme='dark'] .secondary-button:hover:not(:disabled) { background: var(--hover); }
@@ -436,7 +436,7 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
 .icon-button { min-width: 44px; min-height: 44px; color: var(--muted); border-color: var(--border); }
 .theme-toggle, [data-theme='dark'] .theme-toggle { z-index: 2; top: 28px; right: max(28px, calc((100vw - 1440px) / 2 + 32px)); width: 44px; height: 44px; background: var(--surface); color: var(--brand); border-color: var(--border); }
 .theme-toggle:hover, [data-theme='dark'] .theme-toggle:hover { background: var(--hover); }
-.section-eyebrow { color: var(--brand); font-size: 11px; letter-spacing: 1.7px; font-weight: 700; line-height: 1.6; }
+.section-eyebrow { color: var(--muted); font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 500; line-height: 1.6; }
 
 /* Welcome: one clear next step, with TeD as the central illustration. */
 .welcome-header { position: absolute; top: 32px; left: max(32px, calc((100vw - 1240px) / 2)); }
@@ -446,8 +446,8 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
 .entry-heading { width: 100%; text-align: left; }
 .entry-heading .entry-brand-row { display: none; }
 .entry-heading .section-eyebrow { margin: 0 0 20px; }
-.entry-heading .ted-brand h1.welcome-title { color: var(--ink); font-size: clamp(40px, 4.3vw, 60px); line-height: 1.18; letter-spacing: -2.4px; font-weight: 750; margin: 0 0 24px; }
-.welcome-title em { font-style: normal; color: var(--brand); }
+.entry-heading .ted-brand h1.welcome-title { color: var(--ink); font-size: clamp(36px, 4vw, 52px); line-height: 1.18; letter-spacing: -1.8px; font-weight: 750; margin: 0 0 24px; }
+.welcome-title em { font-style: normal; color: inherit; }
 .entry-heading .ted-tagline { max-width: 410px; font-size: 16px; line-height: 1.8; color: var(--muted); font-weight: 400; margin: 0 0 32px; letter-spacing: 0; }
 .entry-heading .import-controls { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .entry-heading .import-controls > button { width: auto; min-height: 50px; padding: 14px 24px; font-size: 14px; }
@@ -458,21 +458,21 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
 .entry-heading .carelink-entry-feedback { order: 3; flex-basis: 100%; max-width: 410px; text-align: left; }
 .entry-heading .carelink-entry-feedback .error { font-size: 12px; padding: 12px; }
 .welcome-art { align-self: center; min-width: 0; text-align: center; }
-.mascot-orbit { width: min(100%, 440px); aspect-ratio: 1; position: relative; margin: auto; border: 1px solid var(--border); border-radius: 50%; background: #eaf0f3; }
-.mascot-orbit::before { content: ''; position: absolute; inset: 22px; border: 1px dashed #c6d6df; border-radius: 50%; }
-.mascot-orbit img { position: relative; display: block; width: 110%; height: 110%; max-width: none; margin: -5%; object-fit: contain; filter: drop-shadow(0 18px 18px #31435515); }
+.mascot-orbit { width: min(100%, 360px); aspect-ratio: 1; margin: auto; }
+.mascot-orbit img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .mascot-caption { display: inline-flex; gap: 12px; align-items: center; margin-top: 18px; text-align: left; }
 .mascot-caption strong { display: block; font-size: 14px; font-weight: 600; color: var(--ink); }
 .mascot-caption div > span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
-.welcome-spark { font-size: 32px; color: var(--brand); }
 .welcome-footer { position: absolute; bottom: 28px; left: 32px; right: 32px; display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--border); padding-top: 20px; color: var(--muted); font-size: 11px; }
-[data-theme='dark'] .mascot-orbit { background: #23374a; }
-[data-theme='dark'] .mascot-orbit::before { border-color: #466077; }
 
 /* Workspace: calm framing around the clinical data. */
 .app > main:not(.entry-page) { max-width: 1440px; padding: 28px 32px 48px; }
-.page-heading { min-height: 58px; padding-right: 66px; gap: 20px; margin-bottom: 22px; }
-.page-heading .ted-mascot-button { width: 58px; height: 58px; flex-basis: 58px; background: var(--brand-soft); border-radius: 16px; }
+.page-heading { min-height: 58px; padding-right: 66px; gap: 20px; margin-bottom: 22px; flex-wrap: wrap; }
+.page-heading .import-controls { margin-left: auto; }
+.training-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
+.entry-heading > .training-link { display: flex; width: fit-content; margin-top: 8px; }
+.dashboard-nav .training-link { margin-left: auto; font-size: 12px; font-weight: 400; }
+.page-heading .ted-mascot-button { width: 58px; height: 58px; flex-basis: 58px; background: transparent; border-radius: 8px; }
 .page-heading .ted-brand h1 { color: var(--brand); font-size: 28px; }
 .ted-dashboard-caption { color: var(--muted); font-size: 12px; }
 .page-heading .import-controls { gap: 10px; }
@@ -487,15 +487,16 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
 .workspace-badge { display: inline-flex; gap: 8px; align-items: center; flex-shrink: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 24px; font-size: 12px; background: var(--surface); color: var(--muted); }
 .workspace-badge > span { width: 6px; height: 6px; background: var(--brand); border-radius: 50%; }
 .dashboard-layout { grid-template-columns: minmax(0, 1fr) 352px; gap: 24px; }
-.day-focus, [data-theme='dark'] .day-focus { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); }
+.day-focus, [data-theme='dark'] .day-focus { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
 .day-focus > .panel-heading { padding: 26px 28px 22px; }
 .day-focus .selected-title { font-size: clamp(18px, 1.7vw, 23px); letter-spacing: -.6px; color: var(--ink); }
-.day-focus .icon-button, [data-theme='dark'] .day-focus .icon-button { width: 44px; height: 44px; background: var(--page); border: 1px solid var(--border); border-radius: 10px; }
+.day-focus .icon-button, [data-theme='dark'] .day-focus .icon-button { width: 44px; height: 44px; background: var(--page); border: 1px solid var(--border); border-radius: 8px; }
 .day-focus .icon-button:hover:not(:disabled) { background: var(--hover); }
 .day-focus .metric-summary { padding: 0 28px; gap: 12px; }
-.day-focus .metric-summary > span { border: 1px solid var(--border); background: var(--page); border-radius: 12px; padding: 16px; }
+.day-focus .metric-summary > span { border: 0; border-right: 1px solid var(--border); background: transparent; border-radius: 0; padding: 8px 16px 8px 0; }
+.day-focus .metric-summary > span:nth-child(3) { border-right: 0; }
 .metric-summary > span { color: var(--muted); font-size: 12px; }
-.metric-summary strong, [data-theme='dark'] .metric-summary strong { color: var(--ink); font-size: 30px; font-weight: 600; letter-spacing: -1px; }
+.metric-summary strong, [data-theme='dark'] .metric-summary strong { color: var(--ink); font-size: 28px; font-weight: 600; letter-spacing: -1px; }
 .metric-summary strong small { font-size: 12px; color: var(--muted); }
 .range-bar { margin-top: 8px; gap: 10px; }
 .range-track { gap: 3px; height: 8px; overflow: hidden; border-radius: 6px; }
@@ -506,13 +507,13 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
 .day-focus .daily-chart { padding: 0 18px 20px; }
 .daily-episodes, [data-theme='dark'] .daily-episodes { border-color: var(--border); padding: 24px 28px; }
 .daily-episodes h2 { font-size: 16px; margin-bottom: 8px; }
-.carelink-help, .episode-empty { color: var(--muted); font-size: 12px; }
+.carelink-help, .episode-empty { color: var(--muted); font-size: 13px; line-height: 1.65; text-wrap: pretty; }
 .episode-groups { margin-top: 16px; }
 .episode-group { border-color: var(--border); }
 .episode-group summary { font-size: 14px; min-height: 52px; }
-.episode-count { background: var(--brand-soft); color: var(--brand); padding: 2px 8px; border-radius: 6px; }
+.episode-count { background: transparent; color: var(--muted); padding: 0; border-radius: 0; }
 .dashboard-sidebar { gap: 20px; }
-.dashboard-sidebar .calendar-panel, .dashboard-sidebar .insights, [data-theme='dark'] .dashboard-sidebar .calendar-panel, [data-theme='dark'] .dashboard-sidebar .insights { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 20px; box-shadow: var(--shadow); }
+.dashboard-sidebar .calendar-panel, .dashboard-sidebar .insights, [data-theme='dark'] .dashboard-sidebar .calendar-panel, [data-theme='dark'] .dashboard-sidebar .insights { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); }
 .dashboard-sidebar .panel-heading { padding: 0 0 16px; }
 .dashboard-sidebar h2 { font-size: 15px; font-weight: 700; color: var(--ink); }
 .dashboard-sidebar .icon-button { width: 44px; height: 44px; border-radius: 8px; }
@@ -542,11 +543,11 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
 .dashboard-sidebar .metric-summary strong { font-size: 23px; }
 .dashboard-sidebar .range-legend { gap: 8px; font-size: 10px; }
 .dashboard-sidebar .insight-help { padding: 18px 0 0; margin: 0; color: var(--muted); font-size: 12px; }
-.carelink-dialog { background: var(--surface); color: var(--ink); border-color: var(--border); border-radius: 18px; }
+.carelink-dialog { background: var(--surface); color: var(--ink); border-color: var(--border); border-radius: 12px; }
 .carelink-dialog::backdrop { background: #0b1c2e80; backdrop-filter: blur(3px); }
 .period-presets button, .period-day { min-height: 44px; }
 .period-endpoint { min-height: 68px; }
-.settings-page { border-radius: 18px; border-color: var(--border); box-shadow: var(--shadow); }
+.settings-page { border-radius: 12px; border-color: var(--border); box-shadow: var(--shadow); }
 .settings-row p, .settings-status, .explanations p { color: var(--muted); }
 .settings-link { min-height: 44px; padding-top: 10px; color: var(--brand); }
 
@@ -555,7 +556,7 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
   .dashboard-layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
   .day-focus > .panel-heading { padding: 22px 20px; }
   .day-focus .metric-summary { padding: 0 20px; gap: 8px; }
-  .day-focus .metric-summary > span { padding: 12px; }
+  .day-focus .metric-summary > span { padding: 8px 12px 8px 0; }
   .metric-summary strong { font-size: 26px; }
   .dashboard-sidebar .calendar-panel, .dashboard-sidebar .insights { padding: 16px; }
 }
@@ -591,9 +592,10 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
   .page-heading { padding-right: 0; margin-bottom: 18px; gap: 18px; }
   .page-heading .ted-brand { margin-right: 52px; }
   .page-heading .ted-mascot-button { width: 48px; height: 48px; flex-basis: 48px; border-radius: 12px; }
-  .page-heading .import-controls { width: 100%; }
+  .page-heading .import-controls { width: 100%; margin-left: 0; }
   .page-heading .primary-button, .page-heading .secondary-button { font-size: 12px; padding-inline: 14px; }
-  .dashboard-nav { gap: 24px; margin-bottom: 24px; }
+  .dashboard-nav { gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+  .dashboard-nav .training-link { margin-left: 0; }
   .workspace-heading { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 20px; }
   .workspace-heading h2 { font-size: 26px; }
   .workspace-heading p:last-child { font-size: 13px; line-height: 1.7; }
@@ -601,10 +603,10 @@ button, a, input, select, summary, textarea { touch-action: manipulation; }
   .dashboard-sidebar { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .day-focus > .panel-heading { align-items: center; padding: 20px 16px; gap: 8px; }
   .day-focus .selected-title { font-size: 17px; line-height: 1.5; }
-  .day-focus .section-eyebrow { font-size: 10px; letter-spacing: 1px; }
+  .day-focus .section-eyebrow { font-size: 12px; letter-spacing: 0; }
   .day-navigation { gap: 5px; }
   .day-focus .metric-summary { padding: 0 14px; gap: 6px; }
-  .day-focus .metric-summary > span { padding: 12px 8px; font-size: 10px; gap: 8px; }
+  .day-focus .metric-summary > span { padding: 8px 6px 8px 0; font-size: 11px; gap: 8px; }
   .day-focus .metric-summary strong { font-size: clamp(20px, 5.5vw, 26px); letter-spacing: -.8px; }
   .metric-summary strong small { font-size: 10px; display: block; }
   .range-legend { gap: 6px 12px; font-size: 10px; }

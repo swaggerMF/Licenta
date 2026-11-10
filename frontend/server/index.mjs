@@ -99,6 +99,7 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
         if (pathname === '/api/annotations/open') return respond(response, 200, await annotations.open(body));
         if (pathname === '/api/annotations/get') return respond(response, 200, await annotations.envelope(await annotations.require(body.episode_id)));
         if (pathname === '/api/annotations/save') return respond(response, 200, await annotations.save(body));
+        if (pathname === '/api/annotations/review-suggestion') return respond(response, 200, await annotations.reviewSuggestion(body));
         if (pathname === '/api/annotations/suggest') return respond(response, 200, await annotations.suggest(body));
         if (pathname === '/api/annotations/history') return respond(response, 200, await annotations.history(body.episode_id));
         if (pathname === '/api/annotations/delete') return respond(response, 200, await annotations.delete(body.episode_id));

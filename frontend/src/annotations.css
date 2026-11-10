@@ -1,1 +1,33 @@
 .episode-annotation{border-top:1px solid var(--border,#dce5ec);margin-top:24px;padding-top:20px}.episode-annotation fieldset{min-width:0;border:1px solid var(--border,#dce5ec);border-radius:8px;margin:16px 0;padding:16px}.episode-annotation legend{padding:0 6px;font-weight:600}.annotation-identity,.annotation-editor{display:grid;gap:14px}.episode-annotation label{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}.episode-annotation input:not([type=checkbox]),.episode-annotation select,.episode-annotation textarea{font:inherit;color:inherit;background:var(--surface,#fff);border:1px solid var(--border,#d0dee8);border-radius:6px;padding:10px;min-width:0;max-width:100%;min-height:40px}.episode-annotation textarea{width:100%;resize:vertical}.episode-annotation input:focus-visible,.episode-annotation select:focus-visible,.episode-annotation textarea:focus-visible{outline:2px solid #287da8;outline-offset:2px}.annotation-actions{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.annotation-actions label{display:grid;max-width:100%}.annotation-item,.annotation-suggestion{display:grid;gap:12px;padding:16px 0;border-top:1px solid var(--border,#dce5ec)}.annotation-item>label:has(textarea){display:grid}.annotation-observations{max-height:220px;overflow:auto;padding:8px;overflow-wrap:anywhere}.annotation-observations label{padding-block:8px}.annotation-json{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.annotation-notice,.annotation-export{padding:14px;border:1px solid var(--border,#dce5ec);border-radius:8px;line-height:1.6}.episode-annotation p{margin:4px 0 10px}.episode-annotation h4{margin:18px 0 0}.episode-annotation button{white-space:normal}.episode-annotation input[type=checkbox]{flex-shrink:0;width:18px;height:18px;accent-color:#287da8}.episode-annotation .text-button{text-align:left}@media(max-width:600px){.episode-annotation fieldset{padding:12px}.episode-annotation input,.episode-annotation select,.episode-annotation textarea{font-size:16px}.annotation-item select{width:100%}.annotation-actions{align-items:stretch}}
+
+/* Keep the everyday review path visible; disclose supporting tools on demand. */
+.annotation-intro { max-width: 72ch; color: var(--muted); font-size: 14px; line-height: 1.7; text-wrap: pretty; }
+.annotation-steps { display: flex; flex-wrap: wrap; gap: 12px 32px; padding: 12px 0 16px 20px; margin: 0 0 16px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+.episode-annotation summary { cursor: pointer; padding: 12px 0; min-height: 44px; font-size: 13px; font-weight: 500; }
+.episode-annotation details > p { font-size: 13px; line-height: 1.7; max-width: 78ch; color: var(--muted); }
+.annotation-guide, .annotation-tools, .annotation-setup { border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.annotation-tools code { overflow-wrap: anywhere; }
+.episode-annotation .annotation-editor { border: 0; border-radius: 0; padding: 16px 0; margin-bottom: 0; }
+.annotation-editor > legend { padding: 16px 0 0; font-size: 14px; }
+.episode-annotation .annotation-text { font-size: 16px; font-weight: 600; gap: 12px; }
+.annotation-text textarea { font-size: 14px; font-weight: 400; line-height: 1.6; }
+.annotation-optional { min-width: 0; }
+.annotation-optional > label, .annotation-optional > .annotation-actions { margin-block: 12px; }
+.annotation-item > label:first-child { font-weight: 600; }
+.annotation-item > label:has(input[type=checkbox]) { min-height: 44px; }
+.annotation-approval-help { border-top: 1px solid var(--border); padding-top: 16px; font-size: 13px; line-height: 1.7; }
+.annotation-editor h4 { font-size: 16px; }
+@media (max-width: 600px) {
+  .annotation-steps { display: grid; gap: 8px; }
+  .annotation-text textarea { font-size: 16px; }
+}
+
+.annotation-queue, .annotation-proposal { margin-block: 20px; padding-block: 16px; border-block: 1px solid var(--border); }
+.annotation-queue-list { list-style: none; padding: 0; max-height: 360px; overflow-y: auto; }
+.annotation-queue-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-block: 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.annotation-queue-list li > span:first-child { flex: 1 1 220px; overflow-wrap: anywhere; }
+.annotation-queue-list li > span:nth-child(2) { color: var(--muted); }
+.annotation-proposal > fieldset { border: 0; padding: 0; display: grid; gap: 16px; }
+.annotation-proposal .daily-chart { padding-inline: 0; }
+.annotation-proposal p { overflow-wrap: anywhere; }
+.annotation-manual > fieldset { border: 0; padding: 0; display: grid; gap: 14px; }

@@ -140,3 +140,11 @@ test('CGM-only context can abstain; disabled AI does not pretend it attempted in
   assert.ok(value.abstention_reason);
   assert.equal(baseline(ctx).abstention_reason, null);
 });
+
+test('local model accepts extended integer timeouts and rejects unsupported budgets', () => {
+  assert.equal(new OllamaProvider({ model: 'qwen3:8b', timeoutMs: 180000 }).timeoutMs, 180000);
+  assert.equal(new OllamaProvider({ model: 'qwen3:8b', timeoutMs: 300000 }).timeoutMs, 300000);
+  for (const timeoutMs of [0, 300001, 1000.5, NaN, Infinity]) {
+    assert.throws(() => new OllamaProvider({ model: 'qwen3:8b', timeoutMs }), /invalid_timeout/);
+  }
+});
