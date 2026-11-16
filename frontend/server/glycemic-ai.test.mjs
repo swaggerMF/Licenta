@@ -148,3 +148,24 @@ test('local model accepts extended integer timeouts and rejects unsupported budg
     assert.throws(() => new OllamaProvider({ model: 'qwen3:8b', timeoutMs }), /invalid_timeout/);
   }
 });
+
+test('compact annotation transport keeps the model warm and retains larger context for large inputs', async () => {
+  const requests = [];
+  const provider = new OllamaProvider({ model: 'test', fetchImpl: async (url, request) => {
+    if (url.endsWith('/api/tags')) return { ok: true, json: async () => ({ models: [{ name: 'test' }] }) };
+    requests.push(JSON.parse(request.body));
+    return { ok: true, json: async () => ({ message: { content: '{}' }, total_duration: 1000000, eval_count: 2 }) };
+  } });
+  let timing;
+  await provider.structuredCompletion({ system: 'test', schema: { type: 'object' }, input: { episode: 'short' }, compact: true,
+    onMetrics: value => { timing = value; } });
+  await provider.structuredCompletion({ system: 'test', schema: { type: 'object' }, input: { episode: 'x'.repeat(9200) }, compact: true });
+  assert.equal(requests[0].options.num_ctx, 4096);
+  assert.equal(requests[1].options.num_ctx, 8192);
+  assert.equal(requests[0].keep_alive, '30m');
+  assert.equal(requests[0].think, false);
+  assert.equal(timing.total_ms, 1);
+  const calls = requests.length;
+  await assert.rejects(provider.structuredCompletion({ system: 'test', schema: { type: 'object' }, input: { episode: 'x'.repeat(13000) }, compact: true }), /context_too_large/);
+  assert.equal(requests.length, calls);
+});

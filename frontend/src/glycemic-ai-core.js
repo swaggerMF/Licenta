@@ -192,8 +192,8 @@ export class OllamaProvider {
       if (inputBytes > (compact ? 12000 : 48000)) throw new Error('context_too_large');
       const response = await this.fetch(`${this.endpoint}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs),
-        body: JSON.stringify({ model: this.modelId, stream: false, think: false, keep_alive: '10m',
-          options: { temperature: 0, num_predict: compact ? 768 : 4096, num_ctx: compact ? 8192 : 32768 }, format: schema,
+        body: JSON.stringify({ model: this.modelId, stream: false, think: false, keep_alive: compact ? '30m' : '10m',
+          options: { temperature: 0, num_predict: compact ? 512 : 4096, num_ctx: compact ? (inputBytes > 9000 ? 8192 : 4096) : 32768 }, format: schema,
           messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
       });
       await checkedResponse(response);

@@ -6,7 +6,7 @@ import { AnnotationService } from './annotation-service.mjs';
 import { OllamaProvider } from './glycemic-ai.mjs';
 import { selectAnnotationExamples } from './annotation-examples.mjs';
 import { suggestAnnotations } from './annotation-llm.mjs';
-import { newAnnotation } from '../src/annotation-schema.js';
+import { newAnnotation, ANNOTATION_TAXONOMY_VERSION } from '../src/annotation-schema.js';
 import { detectGlycemicEvents } from '../src/glycemic.js';
 import { syntheticEntries } from '../test-fixtures/glycemic-demo.mjs';
 
@@ -113,4 +113,93 @@ test('approved examples reach local prompt, never target labels or IDs as transf
   assert.equal(provider.input.input.approved_examples[0].explanation, 'Exemplu aprobat');
   assert.deepEqual(result.example_references.map(x => x.episode_id), ['example']);
   assert.equal(result.annotations[0].reviewed, false);
+});
+
+test('transient patterns can be proposed without a narrative only for the matching episode type', async t => {
+  const { doc, provider } = await fixture(t);
+  for (const [type, label, other] of [
+    ['HYPO', 'TRANSIENT_HYPO', 'TRANSIENT_HYPER'],
+    ['HYPER', 'TRANSIENT_HYPER', 'TRANSIENT_HYPO'],
+  ]) {
+    const document = { ...doc, episode_type: type, user_explanation: { ...doc.user_explanation, text: '' } };
+    provider.output = { annotations: [{ ...newAnnotation(label), source: 'MACHINE_INFERRED', certainty: 'UNREVIEWED' }],
+      reported_facts: [], rationale: 'Tipar tranzitoriu observat.' };
+    const suggestion = await suggestAnnotations(provider, document);
+    assert.equal(suggestion.annotations[0].label, label);
+    const allowed = provider.input.schema.properties.annotations.items.properties.label.enum;
+    assert.ok(allowed.includes(label));
+    assert.ok(!allowed.includes(other));
+    provider.output.annotations[0] = { ...newAnnotation(other), source: 'MACHINE_INFERRED', certainty: 'UNREVIEWED' };
+    await assert.rejects(suggestAnnotations(provider, document), /context neraportat/);
+  }
+});
+
+test('compact proposals constrain evidence aliases and restore provenance without trusting fabricated references', async t => {
+  const { doc, provider } = await fixture(t);
+  provider.output = { annotations: [{ label: 'UNKNOWN_CONTEXT', evidence_references: ['e0'] }],
+    reported_facts: [], rationale: 'Context necunoscut.' };
+  const result = await suggestAnnotations(provider, doc);
+  const input = provider.input;
+  const aliases = input.input.context.observations.map(row => row.id);
+  assert.deepEqual(input.schema.properties.annotations.items.properties.evidence_references.items.enum, aliases);
+  assert.deepEqual(Object.keys(input.schema.properties.annotations.items.properties).sort(), ['evidence_references', 'label']);
+  assert.equal(result.annotations[0].category, 'UNCERTAINTY');
+  assert.equal(result.annotations[0].source, 'MACHINE_INFERRED');
+  assert.equal(result.annotations[0].reviewed, false);
+  assert.equal(result.annotations[0].certainty, 'UNREVIEWED');
+  assert.ok(doc.context.observations.some(o => o.id === result.annotations[0].evidence_references[0]));
+  for (const id of ['e99999', 'e01', result.annotations[0].evidence_references[0], 0]) {
+    provider.output.annotations[0].evidence_references = [id];
+    await assert.rejects(suggestAnnotations(provider, doc), /Referință AI necunoscută/);
+  }
+  provider.output.annotations[0].evidence_references = [];
+  provider.output.annotations[0].reviewed = true;
+  provider.output.annotations[0].certainty = 'UNCERTAIN';
+  await assert.rejects(suggestAnnotations(provider, doc), /modelul nu poate confirma/);
+});
+
+test('compact reported facts retain exact-quote validation and never become reviewed automatically', async t => {
+  const { doc, provider } = await fixture(t);
+  const document = { ...doc, user_explanation: { text: 'Am mers pe jos.', language: 'ro' } };
+  provider.output = { annotations: [{ label: 'EXERCISE_REPORTED', evidence_references: [] }],
+    reported_facts: [{ text: 'Mers pe jos', quote: 'Am mers pe jos.' }], rationale: 'Activitate relatată.' };
+  const result = await suggestAnnotations(provider, document);
+  assert.deepEqual(result.reported_facts, [{ text: 'Mers pe jos', quote: 'Am mers pe jos.', source: 'USER_REPORTED', reviewed: false }]);
+  provider.output.reported_facts[0].quote = 'Am alergat.';
+  await assert.rejects(suggestAnnotations(provider, document), /citatul/);
+});
+
+test('without a narrative the proposal selects one curve label; missing treatment logs do not block a transient label', async t => {
+  const { doc, provider } = await fixture(t);
+  const document = structuredClone(doc);
+  document.user_explanation.text = '';
+  document.context.observations = document.context.observations.filter(o => o.kind === 'cgm');
+  document.context.data_availability.recorded_carbs = false;
+  document.context.data_availability.recorded_boluses = false;
+  provider.output = { annotations: [{ label: 'TRANSIENT_HYPER', evidence_references: ['e0'] }], reported_facts: [], rationale: 'Creștere temporară cu revenire observată.' };
+  const result = await suggestAnnotations(provider, document);
+  assert.deepEqual(result.annotations.map(a => a.label), ['TRANSIENT_HYPER']);
+  assert.equal(provider.input.input.context.episode.recovery_observed, true);
+  assert.equal(provider.input.input.context.episode.recovery_glucose, 110);
+  assert.equal(provider.input.input.response_language, 'ro');
+  provider.output.annotations.push({ label: 'INSUFFICIENT_DATA', evidence_references: [] });
+  await assert.rejects(suggestAnnotations(provider, document), /prea multe etichete/);
+});
+
+test('residual insulin hypothesis can be manually approved, reopened and exported with its provenance', async t => {
+  const { service, store } = await fixture(t);
+  const entries = syntheticEntries().filter(row => !row.kind).map(row => ({ ...row, bg: row.bg > 180 ? 55 : row.bg }));
+  const event = detectGlycemicEvents(entries).events.find(event => event.type === 'HYPO');
+  const opened = await service.open({ entries, event_id: event.event_id, patient_id: 'hypo-test', source_dataset_id: 'test-dataset' });
+  const doc = opened.document;
+  const annotation = { ...newAnnotation('SUSPECTED_RESIDUAL_INSULIN_HYPO'), reviewed: true, certainty: 'UNCERTAIN', causal_status: 'POSSIBLE_CONTRIBUTOR' };
+  const explanation = 'Posibil efect rezidual al insulinei; ipoteză de revizuit.';
+  const saved = (await service.save({ episode_id: doc.episode_id, revision: doc.revision, explanation,
+    reviewed_explanation_text: explanation, language: 'ro', annotations: [annotation], reported_facts: [], status: 'reviewed' })).document;
+  assert.equal(saved.taxonomy_version, ANNOTATION_TAXONOMY_VERSION);
+  assert.equal(saved.annotations[0].category, 'INSULIN_CONTEXT');
+  assert.equal((await store.get(doc.episode_id)).annotations[0].causal_status, 'POSSIBLE_CONTRIBUTOR');
+  const files = (await service.export()).files;
+  assert.match(files.find(file => file.name === 'annotations.csv').content, /SUSPECTED_RESIDUAL_INSULIN_HYPO/);
+  assert.equal(saved.annotations[0].source, 'USER_REPORTED');
 });

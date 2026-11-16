@@ -7,7 +7,16 @@ export function compactAnnotationContext(document) {
   const start = Date.parse(`${context.event.start_at}Z`);
   const relative = o => Math.round((Date.parse(`${o.at}Z`) - start) / 60000);
   const cgm = context.observations.filter(o => o.kind === 'cgm');
-  const valid = cgm.filter(o => Number.isFinite(o.value));
+  const valid = cgm.filter(o => Number.isFinite(o.value)).sort((a, b) => a.at.localeCompare(b.at));
+  const endMinute = relative({ at: context.event.end_at });
+  const episodePoints = valid.filter(o => relative(o) >= 0 && relative(o) <= endMinute);
+  const atBoundary = at => at ? valid.find(o => o.at === at) : null;
+  const recovery = atBoundary(context.event.recovery_at);
+  const onset = atBoundary(context.event.start_at);
+  const end = atBoundary(context.event.end_at);
+  const turningPoint = atBoundary(context.event.peak_or_nadir_at);
+  const sampledIndices = new Set(Array.from({ length: Math.min(12, episodePoints.length) }, (_, n) =>
+    Math.round(n * (episodePoints.length - 1) / Math.max(1, Math.min(12, episodePoints.length) - 1))));
   const duration = (Date.parse(`${context.window.end_at}Z`) - Date.parse(`${context.window.start_at}Z`)) / 60000;
   const binMinutes = Math.max(30, Math.ceil(duration / 12));
   const bins = new Map();
@@ -23,6 +32,8 @@ export function compactAnnotationContext(document) {
   }
   const evidence = new Map();
   const add = o => { if (o) evidence.set(o.id, o); };
+  // Boundary samples are essential: window-wide extrema may belong to other episodes.
+  [onset, turningPoint, end, recovery].forEach(add);
   add(valid[0]); add(valid.at(-1));
   add(valid.reduce((a, b) => !a || b.value < a.value ? b : a, null));
   add(valid.reduce((a, b) => !a || b.value > a.value ? b : a, null));
@@ -37,6 +48,20 @@ export function compactAnnotationContext(document) {
   return {
     time_basis: 'minutes relative to episode onset; not calendar dates',
     features: Object.fromEntries(keys.map(key => [key, f[key]])),
+    episode: {
+      start_minute: 0, end_minute: endMinute,
+      recovery_minute: context.event.recovery_at ? relative({ at: context.event.recovery_at }) : null,
+      onset_observed: context.event.data_quality?.onset_observed ?? null,
+      recovery_observed: context.event.data_quality?.recovery_observed ?? null,
+      end_reason: context.event.data_quality?.end_reason ?? null,
+      // These are exact recorded samples, never interpolated recovery values.
+      start_glucose: onset?.value ?? null, end_glucose: end?.value ?? null,
+      recovery_glucose: recovery?.value ?? null,
+    },
+    // Preserve the target shape independently of bins spanning the full context window.
+    // At most 12 original samples, including both ends; gaps remain gaps.
+    episode_glucose: episodePoints.filter((o, i) => sampledIndices.has(i))
+      .map(o => ({ minute: relative(o), value: o.value })),
     bin_minutes: binMinutes,
     glucose_bins: [...bins.values()].sort((a, b) => a.from_min - b.from_min).map(({ sum, ...bin }) => ({ ...bin, mean: bin.count ? Math.round(sum / bin.count) : null })),
     observations: [...evidence.values()].map(({ id, kind, value, unit, at }) => ({ id, kind, value, unit, minute: relative({ at }) })),

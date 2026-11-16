@@ -6,6 +6,12 @@ Replace-BG detection reads the participant's full CGM series in a worker and lis
 
 On this workstation the persistent database is `/home/vlad/licenta/frontend/.private/annotations/episodes.sqlite`, created on first annotation/archive access. It stores episodes, explanations, labels, original context, suggestions and revision history. Reloading the laboratory clears source file handles but not this database. Downloaded exports go to the browser's chosen download folder.
 
+## Simple annotation editor
+
+The editor opens in simple mode: enter an optional explanation, choose one or more labels, then click **Aprobă episodul**. Selecting a label adds it immediately; remove it with its adjacent remove button. Approval explicitly reviews all displayed labels and saves the current explanation in the same revision-checked request. No extra label-review checkbox is required. Draft saving remains available.
+
+**Editor avansat** opens the existing editor with AI proposals, extracted facts, evidence, provenance and history. Switching modes preserves pending manual edits. Archive and export remain available below the simple form. Existing extracted facts are never silently approved: unreviewed facts or invalid quotes require the advanced editor. Changed contexts still require explicit acknowledgement before approval.
+
 ## AI proposal and review queue
 
 The editor now supports local AI proposals without a written user account. Start the server with `GLYCEMIC_AI=ollama` and `GLYCEMIC_MODEL` set to the exact name of an installed local model. Existing loopback-only Ollama checks and timeout limits still apply.
@@ -22,6 +28,30 @@ The prompt requires a separate rationale and preserves uncertainty. Without a us
 Approval uses a revision-checked transaction, rejects changed narratives/contexts and already approved episodes, and cannot silently confirm an old proposal. Stored suggestions remain unchanged; decisions are appended in `suggestion_reviews`. Edited AI text is stored in `ai_justification`, with its original text, suggestion ID, edit flag and review metadata. It never becomes `user_explanation` or `original_user_explanation`. Manual changes invalidate the AI justification's reviewed flag. Full provenance is included in `episodes.jsonl`; only approved/current episode labels enter `annotations.csv`.
 
 Before using proposals at scale, evaluate them on independently reviewed episodes with those patients excluded from the example pool. Retrieval supports `excludePatients` for evaluation; ordinary interactive retrieval is not a held-out evaluation. Unit/integration tests use synthetic records and a fake local provider, and do not measure real-model annotation quality. No fine-tuning is performed.
+
+## Hypoglycemia overcorrection hypothesis
+
+Taxonomy 1.3 adds `SUSPECTED_HYPO_OVERCORRECTION_HYPER` in `OTHER_CONTEXT`, displayed as **Hiper cu posibilă supracorectare a unui hipo** in both editors. It records a reviewed hypothesis that a high-glucose episode followed overcorrection of an earlier low. AI proposals with a narrative can use it when chronology and a reported correction support the hypothesis. A rise alone is not proof of carbohydrate intake or overcorrection. No treatment recommendation is attached to this label.
+
+## Residual insulin hypothesis
+
+Taxonomy 1.2 adds `SUSPECTED_RESIDUAL_INSULIN_HYPO` in `INSULIN_CONTEXT`, displayed as **Hipo cu posibil efect rezidual al insulinei** in both editors. This is a retrospective hypothesis about continuing insulin contribution, including a possible renewed downward tendency after temporary recovery. It does not establish excess basal insulin, measured insulin on board, or a treatment recommendation. Manual review remains required. AI proposals with a narrative may use the label when insulin context and the trajectory support the hypothesis; curve-only proposals continue to prioritize observable patterns. Existing annotations keep their codes and history.
+
+## Curve classification without treatment logs
+
+Annotation prompt v5 prioritizes the target glucose pattern independently of its cause. The compact context now includes detector onset/recovery flags, exact start/end/recovery CGM values, up to 12 original target-episode samples, and boundary evidence aliases. Context-window extrema and later excursions remain separate from the target's recovery. Missing or unrecorded recovery stays unknown; no samples are interpolated or invented.
+
+Without a user narrative the model proposes one primary label. Transient patterns do not require carbohydrate or bolus records; missing treatment context alone is not a reason to label the glucose curve `INSUFFICIENT_DATA`. That label remains available for inadequate CGM or episode boundaries. Cause uncertainty can be stated in the rationale. Unrecorded meals or insulin may only be discussed as explicitly unconfirmed hypotheses, without invented timing or doses; reported facts still require exact user quotes. Outputs and stored facts remain subject to human review.
+
+A read-only local check on participant 7, study day 18, the second saved episode returned `TRANSIENT_HYPER` with the recorded recovery at 178 mg/dL in about 9.6 seconds. This is one regression example, not a general accuracy measurement. Existing saved suggestions are unchanged; generate a new proposal to use v5.
+
+## Proposal latency and evidence references
+
+Starting with annotation prompt v4, the model uses a compact response: each label contains only its code and evidence aliases, plus one shared short rationale and optional quoted facts. Evidence aliases are enumerated in the per-request JSON schema and checked again against that exact target episode before expanding to original observation IDs. Unknown references still fail validation; they are never discarded or reassigned. The application restores category and unreviewed machine provenance before normal validation and storage. Existing stored proposals and export formats are unchanged.
+
+Compact requests keep the model loaded for 30 minutes and use a 4096-token context, falling back to 8192 when the serialized prompt plus schema exceeds 9000 UTF-8 bytes. The existing 12000-byte request bound remains. Generation is capped at 512 tokens; truncated responses are rejected. These changes reduce generation and memory costs without changing the selected source observations. No background inference or automatic approval is introduced.
+
+A synthetic local check with Qwen3:8b on this workstation returned valid proposals in 8.3 seconds including model reload, then 5.0 seconds with the model loaded. The immediately preceding v3 run on the same synthetic episode failed evidence validation after 17 seconds. These individual runs are latency checks, not a quality evaluation or guaranteed response time.
 
 ## Annotation is not training
 
