@@ -2,9 +2,9 @@ import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { alignTreatmentMarkers } from './analytics.js';
 import { chartSegments, sensorReason } from './data.js';
 
-export default function Chart({ entries, ceiling, compact = false, endMinute = 1440, treatments = [], activeAt, labelAt, intervals = [] }) {
+export default function Chart({ entries, ceiling, compact = false, endMinute = 1440, treatments = [], alignTreatments = true, activeAt, labelAt, intervals = [] }) {
   const [hover, setHover] = useState(null);
-  const markers = useMemo(() => alignTreatmentMarkers(treatments), [treatments]);
+  const markers = useMemo(() => alignTreatments ? alignTreatmentMarkers(treatments) : treatments, [treatments, alignTreatments]);
   const id = useId().replaceAll(':', '');
   const frame = useRef(null);
   const [measured, setMeasured] = useState(1000);

@@ -16,7 +16,7 @@ const excludePersonalData = outDir => ({
 export default defineConfig(({ mode }) => {
   const outDir = fileURLToPath(new URL('./dist', import.meta.url));
   return {
-    build: { outDir, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), training: fileURLToPath(new URL('./training.html', import.meta.url)) } } },
+    build: { outDir, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), training: fileURLToPath(new URL('./training.html', import.meta.url)), classifier: fileURLToPath(new URL('./classifier.html', import.meta.url)) } } },
     plugins: mode === 'android' ? [excludePersonalData(outDir)] : [],
     server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy },
     preview: { host: '127.0.0.1', port: 4173, strictPort: true, proxy },

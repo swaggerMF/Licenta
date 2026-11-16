@@ -73,6 +73,7 @@ export function createLocalBackend({ kv, aiSettings = readAiSettings } = {}) {
         case '/api/annotations/save': return annotations.save(body);
         case '/api/annotations/review-suggestion': return annotations.reviewSuggestion(body);
         case '/api/annotations/suggest': return annotations.suggest(body);
+        case '/api/annotations/model-suggestions': return { available: false, reason: 'Sugestiile clasificatorului sunt disponibile doar în aplicația de pe calculator.' };
         case '/api/annotations/history': return annotations.history(body.episode_id);
         case '/api/annotations/delete': return annotations.delete(body.episode_id);
         case '/api/annotations/export': return annotations.export(body.source_dataset_id);

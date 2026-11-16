@@ -8,6 +8,7 @@ import { detectGlycemicEvents, extractEventContext } from '../src/glycemic.js';
 import { configuredService } from './glycemic-ai.mjs';
 import { AnnotationService } from './annotation-service.mjs';
 import { AnnotationStore } from './annotation-store.mjs';
+import { ClassifierExperiments } from './classifier-experiments.mjs';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -37,8 +38,8 @@ async function readJson(request) {
   catch { throw new Error('Cerere JSON invalidă.'); }
 }
 
-export function createAppServer({ connector = configuredCareLinkClient(), parseCsv = parseCsvText, glycemic = configuredService(), annotations = new AnnotationService({ store: new AnnotationStore(), provider: glycemic.provider }) } = {}) {
-  // One local browser/session per running application. Never expose this service publicly.
+export function createAppServer({ connector = configuredCareLinkClient(), parseCsv = parseCsvText, glycemic = configuredService(), annotations = new AnnotationService({ store: new AnnotationStore(), provider: glycemic.provider }), experiments = new ClassifierExperiments() } = {}) {
+  // One session token per running application, shared by trusted local browser clients. Never expose this service publicly.
   let token = null;
   const server = createServer(async (request, response) => {
     const port = server.address()?.port;
@@ -48,8 +49,14 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
     const pathname = new URL(request.url, `http://${host}`).pathname;
     const cookie = (request.headers.cookie || '').split(';').map(value => value.trim()).find(value => value.startsWith('carelink_session='))?.slice('carelink_session='.length);
     const authorized = token && /^[a-f0-9]{64}$/.test(cookie || '') && timingSafeEqual(Buffer.from(cookie), Buffer.from(token));
-    if (request.method === 'GET' && pathname === '/api/carelink/status' && !token) {
-      token = randomBytes(32).toString('hex');
+    // Reissue the current cookie after a restart or when another local client
+    // initialized the server first. Never rotate it and invalidate other tabs.
+    const fetchSite = request.headers['sec-fetch-site'];
+    const localBootstrap = !fetchSite || ['same-origin', 'none'].includes(fetchSite)
+      || (request.headers.origin && allowedOrigin(request.headers.origin, port));
+    if (request.method === 'GET' && pathname === '/api/carelink/status' && !authorized
+      && localBootstrap && (!cookie || /^[a-f0-9]{64}$/.test(cookie))) {
+      token ||= randomBytes(32).toString('hex');
       response.setHeader('Set-Cookie', `carelink_session=${token}; HttpOnly; SameSite=Strict; Path=/api`);
       return respond(response, 200, connector.status());
     }
@@ -93,6 +100,13 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
         return respond(response, 200, connector.status());
       }
       if (pathname === '/api/annotations' && request.method === 'GET') return respond(response, 200, await annotations.list());
+      if (pathname === '/api/classifier/runs' && request.method === 'GET') return respond(response, 200, await experiments.list());
+      if (pathname.startsWith('/api/classifier/') && request.method === 'POST') {
+        const body = await readJson(request);
+        if (pathname === '/api/classifier/run') return respond(response, 200, await experiments.get(body.run_id));
+        if (pathname === '/api/classifier/reviews') return respond(response, 200, await experiments.reviews(body.run_id));
+        if (pathname === '/api/classifier/review') return respond(response, 200, await experiments.saveReview(body));
+      }
       if (pathname.startsWith('/api/annotations/') && request.method === 'POST') {
         const body = await readJson(request);
         if (pathname === '/api/annotations/list') return respond(response, 200, await annotations.list(body.source_dataset_id));
@@ -102,6 +116,7 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
         if (pathname === '/api/annotations/save') return respond(response, 200, await annotations.save(body));
         if (pathname === '/api/annotations/review-suggestion') return respond(response, 200, await annotations.reviewSuggestion(body));
         if (pathname === '/api/annotations/suggest') return respond(response, 200, await annotations.suggest(body));
+        if (pathname === '/api/annotations/model-suggestions') return respond(response, 200, await experiments.suggest(await annotations.require(body.episode_id)));
         if (pathname === '/api/annotations/history') return respond(response, 200, await annotations.history(body.episode_id));
         if (pathname === '/api/annotations/delete') return respond(response, 200, await annotations.delete(body.episode_id));
         if (pathname === '/api/annotations/export') return respond(response, 200, await annotations.export(body.source_dataset_id));

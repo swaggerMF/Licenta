@@ -8,13 +8,17 @@ import { studyLabel } from './replace-bg-episodes.js';
 import { labelNames } from './annotation-labels.js';
 import AnnotationProposal from './AnnotationProposal.jsx';
 import AnnotationQueue from './AnnotationQueue.jsx';
+import ModelSuggestions from './ModelSuggestions.jsx';
 const certaintyNames = { UNREVIEWED: 'Încă nerevizuită', USER_CONFIRMED: 'Informație confirmată de utilizator', UNCERTAIN: 'Nesigură', UNKNOWN: 'Nu știu' };
 const causalNames = { NOT_ASSERTED: 'Nu afirm o cauză', POSSIBLE_CONTRIBUTOR: 'Posibil factor', UNKNOWN: 'Nu pot determina' };
 const identityKey = 'ted-annotation-identity-v1';
 const readIdentity = () => { try { return JSON.parse(localStorage.getItem(identityKey)) || {}; } catch { return {}; } };
 const sourceNames = { USER_REPORTED: 'Raportat de utilizator', MACHINE_INFERRED: 'Interpretare propusă', DETERMINISTIC_RULES: 'Observat prin reguli' };
-export default function EpisodeAnnotation({ entries, eventId, sourceFormat, participantId, sourceRows, fixedIdentity, onDirtyChange, autoOpen = false }) {
+export default function EpisodeAnnotation({ entries, eventId, sourceFormat, participantId, sourceRows, fixedIdentity, onDirtyChange, savedEpisodeId, onSaved, autoOpen = false }) {
   const approvalHelpId = useId();
+  const simpleLabelsId = useId();
+  const simpleExplanationId = useId();
+  const [advanced, setAdvanced] = useState(false);
   const [identity, setIdentity] = useState(() => fixedIdentity || readIdentity());
   const [document, setDocument] = useState(null), [related, setRelated] = useState([]);
   const [text, setText] = useState(''), [language, setLanguage] = useState('ro');
@@ -32,10 +36,16 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
     setDocument(null); setMessage(''); setHistory(null); setArchive(null); setExports(null); setDirty(false); setDeletePending(false);
   }, [eventId, entries]);
   useEffect(() => { if (autoOpen && eventId) open(); }, [eventId, autoOpen]);
+  useEffect(() => {
+    if (savedEpisodeId) operation(async () => {
+      apply(await carelinkRequest('/api/annotations/get', { episode_id: savedEpisodeId })); setArchived(true);
+    });
+  }, [savedEpisodeId]);
   function apply(response) {
     const d = response.document;
     if (response.storage?.database_path) setStoragePath(response.storage.database_path);
     setDocument(d); setRelated(response.related || []); setText(d.user_explanation.text); setLanguage(d.user_explanation.language);
+    onSaved?.(d);
     setAnnotations(d.annotations); setFacts(d.reported_facts); setAcknowledge(false); setDirty(false); setHistory(null); setDeletePending(false);
   }
   async function operation(fn) {
@@ -63,12 +73,12 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
       }
       apply(response); setArchived(false);
       if (!fixedIdentity) { try { localStorage.setItem(identityKey, JSON.stringify(identity)); } catch {} }
-      setMessage('Snapshotul episodului este deschis. Explicațiile și revizuirile se salvează local.');
+      setMessage('');
     });
   }
-  async function save(status = 'draft') {
+  async function save(status = 'draft', candidateAnnotations = annotations) {
     const response = await carelinkRequest('/api/annotations/save', { episode_id: document.episode_id, revision: document.revision,
-      explanation: text, language, annotations, reported_facts: facts, status, acknowledge_changed_context: acknowledge, ...(status === 'reviewed' ? { reviewed_explanation_text: text } : {}) });
+      explanation: text, language, annotations: candidateAnnotations, reported_facts: facts, status, acknowledge_changed_context: acknowledge, ...(status === 'reviewed' ? { reviewed_explanation_text: text } : {}) });
     apply(response); return response.document;
   }
   function changeAnnotation(index, patch) {
@@ -92,8 +102,96 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
     catch (error) { approvalIssues.push(error.message); }
   }
   const canApprove = Boolean(document) && approvalIssues.length === 0;
+  const archiveTools = (<details className="annotation-tools"><summary>Arhivă, export și stocare</summary><p className="carelink-help">Salvare persistentă pe acest calculator: <code>{storagePath}</code>. Fișierele exportate ajung în folderul de descărcări ales de browser.</p>
+    <div className="annotation-actions">
+      <button className="secondary-button" disabled={busy || dirty || proposalDirty} onClick={() => operation(async () => setArchive((await carelinkRequest('/api/annotations/list', sourceFormat === 'replace-bg' ? { source_dataset_id: 'replace-bg' } : {})).episodes))}>Episoade salvate</button>
+      <button className="secondary-button" disabled={busy || dirty || proposalDirty} onClick={() => operation(async () => setExports((await carelinkRequest('/api/annotations/export', sourceFormat === 'replace-bg' ? { source_dataset_id: 'replace-bg' } : {})).files))}>Pregătește exportul pentru antrenare</button>
+    </div>
+    {archive && <details open><summary>Arhivă locală · {archive.length} episoade</summary><ul>{archive.map(row => <li key={row.episode_id}><button className="text-button" disabled={busy || dirty || proposalDirty} onClick={() => operation(async () => { apply(await carelinkRequest('/api/annotations/get', { episode_id: row.episode_id })); setArchived(true); })}>{row.patient_id} · {row.time_axis === 'STUDY_RELATIVE' ? studyLabel(row.start_at) : row.start_at} · {row.status}{row.linkage_status === 'needs_review' ? ' · context de reverificat' : ''}</button></li>)}</ul></details>}
+    {exports && <div className="annotation-export"><strong>Export local cu date medicale sensibile</strong><p>Etichetele aprobate sunt în annotations.csv; sugestiile și etichetele nerevizuite sunt separate în weak_labels.csv. Separă viitoarele seturi pe pacient.</p><div className="annotation-actions">{exports.map(file => <button className="secondary-button" key={file.name} onClick={() => download(file)}>{file.name}</button>)}</div></div>}
+    </details>);
+  const identitySetup = (<details className="annotation-setup" open={document ? undefined : true}><summary>Persoana și colecția de date</summary><fieldset disabled={busy || proposalDirty} className="annotation-identity"><legend>Identitate pentru dataset</legend>
+      <label>Pacient pseudonim<input value={identity.patient_id || ''} disabled={dirty || Boolean(fixedIdentity)} maxLength={80} placeholder="participant_001" onChange={e => setIdentity({ ...identity, patient_id: e.target.value })} /></label>
+      <label>Sursă / colecție<input value={identity.source_dataset_id || ''} disabled={dirty || Boolean(fixedIdentity)} maxLength={80} placeholder="carelink_personal" onChange={e => setIdentity({ ...identity, source_dataset_id: e.target.value })} /></label>
+      <p className="carelink-help">Folosește același pseudonim pentru aceeași persoană în toate importurile; persoane diferite trebuie să aibă pseudonime diferite. Păstrează numele colecției la reimport.</p>
+      <button className="secondary-button" disabled={dirty || !eventId || !identity.patient_id || !identity.source_dataset_id} onClick={open}>{document ? 'Redeschide episodul curent' : 'Deschide adnotarea episodului'}</button>
+    </fieldset></details>);
+  const modeSwitch = <button type="button" className="text-button annotation-mode-switch" disabled={busy || proposalDirty}
+    onClick={() => setAdvanced(value => !value)}>{advanced ? 'Revenire la adnotarea simplă' : 'Editor avansat'}</button>;
+  // Approval explicitly reviews the labels visible in the simple editor. Hidden facts
+  // keep their own review requirements and must be checked in the advanced editor.
+  const reviewedAnnotations = annotations.map(row => ({ ...row, reviewed: true,
+    certainty: row.certainty === 'UNREVIEWED' ? 'UNCERTAIN' : row.certainty }));
+  const simpleIssues = [];
+  if (document) {
+    if (facts.some(row => !row.reviewed)) simpleIssues.push('Ai fapte de verificat. Deschide editorul avansat pentru a le revizui.');
+    if (document.linkage_status === 'needs_review' && !acknowledge) simpleIssues.push('Confirmă mai jos că ai reverificat contextul episodului.');
+    if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)) simpleIssues.push('Corectează limba explicației în editorul avansat.');
+    try { validateAnnotations(reviewedAnnotations, document.context); validateFacts(facts, text); }
+    catch (error) { simpleIssues.push(`${error.message}. Verifică detaliile în editorul avansat.`); }
+  }
+  const markReviewed = row => ({ ...row, reviewed: true, certainty: row.certainty === 'UNREVIEWED' ? 'UNCERTAIN' : row.certainty });
+  // Accepted classifier labels keep MACHINE_INFERRED provenance after review.
+  const withModelLabels = (rows, accepted) => [...rows, ...accepted.filter(item => !rows.some(row => row.label === item.label))
+    .map(item => ({ ...newAnnotation(item.label), source: 'MACHINE_INFERRED', certainty: 'UNREVIEWED', description: item.description }))];
+  function acceptModelLabels(accepted) { setAnnotations(rows => withModelLabels(rows, accepted)); setDirty(true); }
+  function acceptAndApprove(accepted) {
+    if (simpleIssues.length) { acceptModelLabels(accepted); setMessage(simpleIssues[0]); return; }
+    operation(async () => { await save('reviewed', withModelLabels(annotations, accepted).map(markReviewed)); setMessage('Episod aprobat cu etichetele acceptate.'); });
+  }
+  if (!advanced) return <section className="episode-annotation annotation-simple" aria-label="Adnotarea episodului" aria-busy={busy}>
+    <div className="annotation-heading"><h3>Adnotează episodul</h3>{modeSwitch}</div>
+    {document ? <>
+      <div className="annotation-simple-context">
+        <div><strong>{document.patient_id}</strong><span>{timeLabel(document.context.event.start_at)} – {timeLabel(document.context.event.end_at)}</span></div>
+        <span className="annotation-state">{dirty ? 'Modificări nesalvate' : document.annotation_status === 'reviewed' ? 'Aprobat' : 'Ciornă'}</span>
+      </div>
+      {archived && <p className="carelink-help">Episod din arhivă. Intervalul de mai sus poate diferi de cel din grafic.</p>}
+      <form onSubmit={event => { event.preventDefault(); if (busy || !annotations.length || simpleIssues.length) return;
+        operation(async () => { await save('reviewed', reviewedAnnotations); setMessage('Episod aprobat și salvat.'); }); }}>
+        <fieldset className="annotation-simple-fields" disabled={busy}>
+          <div className="annotation-text"><label htmlFor={simpleExplanationId}>Explicație</label><textarea id={simpleExplanationId} rows={4} maxLength={12000}
+            placeholder="Descrie ce observi și contextul cunoscut al episodului." value={text} onChange={e => {
+              setText(e.target.value); setFacts(rows => rows.map(row => ({ ...row, reviewed: false })));
+              setAnnotations(rows => rows.map(row => ({ ...row, reviewed: false, certainty: row.certainty === 'USER_CONFIRMED' ? 'UNCERTAIN' : row.certainty }))); setDirty(true);
+            }} /></div>
+          <ModelSuggestions document={document} selected={annotations.map(row => row.label)} disabled={busy}
+            onAccept={acceptModelLabels} onAcceptAndApprove={acceptAndApprove} />
+          <div className="annotation-simple-labels">
+            <label htmlFor={simpleLabelsId}>Etichete</label><select id={simpleLabelsId} value="" onChange={e => { if (!e.target.value) return;
+              setAnnotations(rows => [...rows, newAnnotation(e.target.value)]); setDirty(true);
+            }}><option value="" disabled>Alege o etichetă…</option>{ANNOTATION_TAXONOMY.map(row =>
+              <option key={row.label} value={row.label} disabled={annotations.some(item => item.label === row.label)}>{labelNames[row.label]}</option>)}</select>
+            {annotations.length > 0 && <ul className="annotation-selected-labels" aria-label="Etichete selectate">{annotations.map((row, index) => <li key={row.label}>
+              <span>{labelNames[row.label] || row.label}</span><button type="button" aria-label={`Elimină ${labelNames[row.label] || row.label}`}
+                onClick={() => { setAnnotations(rows => rows.filter((_, i) => i !== index)); setDirty(true); }}>×</button>
+            </li>)}</ul>}
+          </div>
+          {document.linkage_status === 'needs_review' && <label className="annotation-notice"><input type="checkbox" checked={acknowledge}
+            onChange={e => { setAcknowledge(e.target.checked); setDirty(true); }} />Am reverificat contextul modificat al episodului.</label>}
+          <div id={approvalHelpId} className="annotation-simple-help" aria-live="polite">
+            {simpleIssues.map(issue => <p key={issue}>{issue}</p>)}
+            <p>{annotations.length ? 'Prin aprobare confirmi explicația și etichetele afișate.' : 'Alege cel puțin o etichetă pentru aprobare. Explicația poate rămâne goală.'}</p>
+          </div>
+          <div className="annotation-actions annotation-simple-actions">
+            <button type="submit" className="primary-button" aria-describedby={approvalHelpId}
+              disabled={!annotations.length || simpleIssues.length > 0 || (!dirty && document.annotation_status === 'reviewed')}>Aprobă episodul</button>
+            <button type="button" className="text-button" disabled={!dirty} onClick={() => operation(async () => { await save(); setMessage('Ciornă salvată.'); })}>Salvează ciorna</button>
+            {dirty && <button type="button" className="text-button" onClick={() => operation(async () => {
+              apply(await carelinkRequest('/api/annotations/get', { episode_id: document.episode_id })); setMessage('Modificările au fost abandonate.');
+            })}>Renunță la modificări</button>}
+          </div>
+        </fieldset>
+      </form>
+    </> : <>
+      {!eventId && !savedEpisodeId && <p className="carelink-help">Selectează un episod sau deschide unul din arhivă.</p>}
+      {(!autoOpen || (!busy && message)) && eventId && identitySetup}
+    </>}
+    <p className="annotation-simple-status" role="status">{busy ? 'Se procesează…' : message}</p>
+    {!savedEpisodeId && archiveTools}
+  </section>;
   return <section className="episode-annotation" aria-label="Adnotarea episodului">
-    <h3>Adnotează episodul</h3>
+    <div className="annotation-heading"><h3>Adnotează episodul</h3>{modeSwitch}</div>
     <p className="annotation-intro">Adnotarea înseamnă să descrii contextul și să alegi etichetele potrivite. Salvarea construiește un set de exemple; nu antrenează modelul.</p>
     <ol className="annotation-steps"><li>Descrie ce știi</li><li>Alege și verifică etichetele</li><li>Salvează pentru export</li></ol>
     <details className="annotation-guide"><summary>Cum ajung adnotările la antrenare?</summary>
@@ -103,31 +201,19 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
       <p>În Replace-BG, dacă nu ai o relatare despre masă, efort sau bolus, nu inventa contextul din grafic. Poți alege „Nu cunosc contextul” sau „Date insuficiente”.</p>
     </details>
 
-    {!eventId && <p>Selectează un episod din listă pentru o adnotare nouă sau deschide un episod deja salvat din arhivă.</p>}
+    {!eventId && !savedEpisodeId && <p>Selectează un episod din listă pentru o adnotare nouă sau deschide un episod deja salvat din arhivă.</p>}
     <p className="carelink-help">Păstrează observațiile, relatarea ta și ipotezele separat. Asocierea cu un episod nu confirmă o cauză medicală. Salvarea manuală funcționează fără AI.</p>
-    <AnnotationQueue dataset={sourceFormat === 'replace-bg' ? 'replace-bg' : undefined}
+    {!savedEpisodeId && <AnnotationQueue dataset={sourceFormat === 'replace-bg' ? 'replace-bg' : undefined}
       disabled={busy || dirty || proposalDirty} revision={document?.revision} onOpen={id => operation(async () => {
         apply(await carelinkRequest('/api/annotations/get', { episode_id: id })); setArchived(true);
-      })} onBusy={setBusy} />
-    <details className="annotation-tools"><summary>Arhivă, export și stocare</summary><p className="carelink-help">Salvare persistentă pe acest calculator: <code>{storagePath}</code>. Fișierele exportate ajung în folderul de descărcări ales de browser.</p>
-    <div className="annotation-actions">
-      <button className="secondary-button" disabled={busy || dirty || proposalDirty} onClick={() => operation(async () => setArchive((await carelinkRequest('/api/annotations/list', sourceFormat === 'replace-bg' ? { source_dataset_id: 'replace-bg' } : {})).episodes))}>Episoade salvate</button>
-      <button className="secondary-button" disabled={busy || dirty || proposalDirty} onClick={() => operation(async () => setExports((await carelinkRequest('/api/annotations/export', sourceFormat === 'replace-bg' ? { source_dataset_id: 'replace-bg' } : {})).files))}>Pregătește exportul pentru antrenare</button>
-    </div>
-    {archive && <details open><summary>Arhivă locală · {archive.length} episoade</summary><ul>{archive.map(row => <li key={row.episode_id}><button className="text-button" disabled={busy || dirty || proposalDirty} onClick={() => operation(async () => { apply(await carelinkRequest('/api/annotations/get', { episode_id: row.episode_id })); setArchived(true); })}>{row.patient_id} · {row.time_axis === 'STUDY_RELATIVE' ? studyLabel(row.start_at) : row.start_at} · {row.status}{row.linkage_status === 'needs_review' ? ' · context de reverificat' : ''}</button></li>)}</ul></details>}
-    {exports && <div className="annotation-export"><strong>Export local cu date medicale sensibile</strong><p>Etichetele aprobate sunt în annotations.csv; sugestiile și etichetele nerevizuite sunt separate în weak_labels.csv. Separă viitoarele seturi pe pacient.</p><div className="annotation-actions">{exports.map(file => <button className="secondary-button" key={file.name} onClick={() => download(file)}>{file.name}</button>)}</div></div>}
-    </details>
-    <details className="annotation-setup" open={document ? undefined : true}><summary>Persoana și colecția de date</summary><fieldset disabled={busy || proposalDirty} className="annotation-identity"><legend>Identitate pentru dataset</legend>
-      <label>Pacient pseudonim<input value={identity.patient_id || ''} disabled={dirty || Boolean(fixedIdentity)} maxLength={80} placeholder="participant_001" onChange={e => setIdentity({ ...identity, patient_id: e.target.value })} /></label>
-      <label>Sursă / colecție<input value={identity.source_dataset_id || ''} disabled={dirty || Boolean(fixedIdentity)} maxLength={80} placeholder="carelink_personal" onChange={e => setIdentity({ ...identity, source_dataset_id: e.target.value })} /></label>
-      <p className="carelink-help">Folosește același pseudonim pentru aceeași persoană în toate importurile; persoane diferite trebuie să aibă pseudonime diferite. Păstrează numele colecției la reimport.</p>
-      <button className="secondary-button" disabled={dirty || !eventId || !identity.patient_id || !identity.source_dataset_id} onClick={open}>{document ? 'Redeschide episodul curent' : 'Deschide adnotarea episodului'}</button>
-    </fieldset></details>
+      })} onBusy={setBusy} />}
+    {!savedEpisodeId && archiveTools}
+    {!savedEpisodeId && identitySetup}
     {document && <fieldset disabled={busy} className="annotation-editor"><legend>{archived ? 'Snapshot din arhivă' : 'Adnotarea selectată'}</legend>
       <p>{document.patient_id} · {document.source_dataset_id} · {timeLabel(document.context.event.start_at)} – {timeLabel(document.context.event.end_at)}<br />Revizia {document.revision} · {document.annotation_status === 'reviewed' ? 'Episod revizuit' : 'Ciornă'}{dirty ? ' · modificări nesalvate' : ''}</p>
       {archived && <p className="carelink-help">Editezi snapshotul arhivat de mai sus, care poate diferi de episodul deschis în grafic.</p>}
       {document.linkage_status === 'needs_review' && <div className="annotation-notice"><strong>Observații sau limite schimbate la reimport</strong><p>Adnotările nu au fost transferate. Verifică snapshotul înainte de a-l aproba din nou. Exportul exclude etichetele sale din setul de referință până la reverificare.</p><label><input type="checkbox" checked={acknowledge} onChange={e => setAcknowledge(e.target.checked)} />Am reverificat acest snapshot și legătura lui cu episodul.</label></div>}
-      {related.length > 0 && <details><summary>Snapshoturi suprapuse ({related.length})</summary><ul>{related.map(row => <li key={row.episode_id}>{timeLabel(row.start_at)} – {timeLabel(row.end_at)} · {row.episode_type} <button className="text-button" disabled={dirty || proposalDirty} onClick={() => operation(async () => { apply(await carelinkRequest('/api/annotations/get', { episode_id: row.episode_id })); setArchived(true); })}>Deschide snapshotul</button></li>)}</ul></details>}
+      {!savedEpisodeId && related.length > 0 && <details><summary>Snapshoturi suprapuse ({related.length})</summary><ul>{related.map(row => <li key={row.episode_id}>{timeLabel(row.start_at)} – {timeLabel(row.end_at)} · {row.episode_type} <button className="text-button" disabled={dirty || proposalDirty} onClick={() => operation(async () => { apply(await carelinkRequest('/api/annotations/get', { episode_id: row.episode_id })); setArchived(true); })}>Deschide snapshotul</button></li>)}</ul></details>}
       <details><summary>Observații originale și date lipsă</summary><p>{document.missing_information.join(', ')}</p><ul>{document.observed_patterns.map(row => <li key={row.label}>{row.label} · {sourceNames[row.source]} · fără atribuire cauzală</li>)}</ul><div className="annotation-observations"><ul>{document.context.observations.map(row => <li key={row.id}>{row.statement}<br /><small>{row.id}</small></li>)}</ul></div></details>
       <AnnotationProposal key={`${document.episode_id}:${document.revision}`} document={document}
         disabled={busy || dirty} onDirtyChange={setProposalDirty} onReview={body => operation(async () => {
@@ -176,7 +262,7 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
       <p role="status">{busy ? 'Se procesează local…' : message}</p>
       {dirty && <button className="text-button" onClick={() => operation(async () => { apply(await carelinkRequest('/api/annotations/get', { episode_id: document.episode_id })); setMessage('Modificările nesalvate au fost abandonate.'); })}>Renunță la modificările nesalvate și reîncarcă</button>}
       {history && <details open><summary>Istoric · {history.length} revizii</summary>{history.map(row => <details key={row.revision}><summary>Revizia {row.revision} · {row.saved_at}</summary><pre className="annotation-json">{JSON.stringify(row.document, null, 2)}</pre></details>)}</details>}
-      <button className="text-button" disabled={proposalDirty} onClick={() => setDeletePending(true)}>Șterge adnotarea și istoricul</button>
+      {!savedEpisodeId && <button className="text-button" disabled={proposalDirty} onClick={() => setDeletePending(true)}>Șterge adnotarea și istoricul</button>}
       {deletePending && <div className="annotation-notice"><p>Ștergerea elimină acest snapshot și toate reviziile lui din baza locală. Exporturile deja descărcate se șterg separat.</p><button className="secondary-button" onClick={() => operation(async () => { await carelinkRequest('/api/annotations/delete', { episode_id: document.episode_id }); setDocument(null); setDirty(false); setArchive(null); setExports(null); setHistory(null); setDeletePending(false); setMessage('Adnotarea și istoricul au fost șterse.'); })}>Confirmă ștergerea</button><button className="text-button" onClick={() => setDeletePending(false)}>Anulează</button></div>}
     </fieldset>}
     {!document && <p role="status">{busy ? 'Se procesează local…' : message}</p>}

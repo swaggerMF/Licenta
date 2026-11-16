@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Chart from './Chart.jsx';
 import EpisodeAnnotation from './EpisodeAnnotation.jsx';
+import ParticipantAnnotationCount from './ParticipantAnnotationCount.jsx';
 import { studyLabel, studyTime } from './replace-bg-episodes.js';
 const EMPTY = [];
 import { stats } from './data.js';
@@ -27,6 +28,13 @@ export default function TrainingLab() {
   selection.current = { participant, day };
   useEffect(() => { document.title = 'TeD · Laborator de date'; return () => worker.current?.terminate(); }, []);
   const days = useMemo(() => dataset?.participants.find(item => item.id === participant)?.days || [], [dataset, participant]);
+  const dayIndex = days.findIndex(item => String(item.day) === String(day));
+  const dayNavigationDisabled = annotationDirty || episodeLoading || busy || progress !== null;
+  function moveDay(offset) {
+    if (dayNavigationDisabled) return;
+    const next = days[dayIndex + offset];
+    if (dayIndex >= 0 && next) setDay(String(next.day));
+  }
   useEffect(() => {
     if (!dataset || day === '' || progress !== null) return;
     const requestId = ++request.current;
@@ -93,6 +101,7 @@ export default function TrainingLab() {
       <div><h2>Încarcă glicemia, mesele și insulina</h2><p>Selectează împreună <strong>HDeviceCGM.txt</strong>, <strong>HDeviceWizard.txt</strong>, <strong>HDeviceBolus.txt</strong> și <strong>HDeviceBasal.txt</strong> din <strong>Data Tables</strong>. Poți adăuga tabele și ulterior; reimportul înlocuiește doar tabelul respectiv. Procesarea are loc în browser, separat de datele CareLink.</p><p className="lab-muted">Fișierul rămâne deschis doar în această sesiune. Reîncărcarea paginii golește importul din memorie; adnotările salvate rămân în baza locală.</p></div>
       <div className="lab-actions"><label className="primary-button lab-file">Selectează fișierele<input ref={fileInput} type="file" multiple disabled={progress !== null || annotationDirty} accept=".txt,.csv" onChange={importFile} /></label>{filename && <button className="secondary-button" disabled={annotationDirty} onClick={clear}>{progress !== null ? 'Anulează' : 'Golește laboratorul'}</button>}</div>
     </section>
+    <p><a className="lab-back" href="./classifier.html" aria-disabled={annotationDirty} onClick={event => { if (annotationDirty) event.preventDefault(); }}>Analizează clasificatorul și erorile →</a></p>
     <aside className="lab-storage">
       <p><strong>Unde se salvează:</strong> adnotările, observațiile episodului și istoricul reviziilor sunt păstrate în <code>frontend/.private/annotations/episodes.sqlite</code>, pe calculatorul pe care rulează serverul TeD. Exporturile CSV/JSONL se descarcă prin browser.</p>
       <button className="secondary-button" disabled={annotationDirty || episodeLoading} onClick={() => { setShowArchive(value => !value); setSelectedEpisode(null); }}>{showArchive ? 'Ascunde arhiva' : 'Adnotări salvate și exporturi'}</button>
@@ -114,6 +123,7 @@ export default function TrainingLab() {
         <button className="secondary-button" disabled={!treatments.length || busy} onClick={() => exportDay(true)}>Exportă evenimentele CSV</button>
       </section>
       {annotationDirty && <p role="status">Salvează sau abandonează modificările adnotării înainte să schimbi participantul, ziua sau fișierele.</p>}
+      {participant && <ParticipantAnnotationCount key={participant} participant={participant} editing={annotationDirty} />}
       <p className="lab-muted">Timpul urmează ceasul dispozitivului (DeviceTm). Zilele negative sunt păstrate; intervalele fără măsurători nu sunt completate artificial.</p>
       {busy && <p role="status">Se citesc măsurătorile zilei…</p>}
       {result && <>
@@ -148,6 +158,14 @@ export default function TrainingLab() {
           </div>}
         </section>
       </>}
+      <nav className="lab-day-navigation" aria-label="Navigare între zilele de studiu">
+        <button className="secondary-button" disabled={dayNavigationDisabled || dayIndex <= 0}
+          onClick={() => moveDay(-1)}>← Ziua precedentă</button>
+        <span className="lab-day-position" aria-live="polite">Participant {participant} · <strong>Ziua {day}</strong></span>
+        <button className="secondary-button" disabled={dayNavigationDisabled || dayIndex < 0 || dayIndex >= days.length - 1}
+          onClick={() => moveDay(1)}>Ziua următoare →</button>
+        {annotationDirty && <small>Salvează sau abandonează modificările înainte să schimbi ziua.</small>}
+      </nav>
     </>}
   </main>;
 }

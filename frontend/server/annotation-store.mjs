@@ -5,9 +5,12 @@ import path from 'node:path';
 export const sql = value => value === null ? 'NULL' : `'${String(value).replaceAll("'", "''")}'`;
 export class AnnotationStore {
   constructor(filename = fileURLToPath(new URL('../.private/annotations/episodes.sqlite', import.meta.url))) { this.filename = filename; }
-  async run(statement) {
+  // `raw`: the statement returns one JSON text built by SQLite itself. The sqlite3 CLI's
+  // -json mode escapes long strings very slowly (~40 s for 150 episode documents in 3.46),
+  // which exceeded the 30 s timeout; SQLite's JSON functions take well under a second.
+  async run(statement, { raw = false } = {}) {
     return new Promise((resolve, reject) => {
-      const child = spawn('sqlite3', ['-batch', '-bail', '-json', this.filename], { stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn('sqlite3', ['-batch', '-bail', ...(raw ? [] : ['-json']), this.filename], { stdio: ['pipe', 'pipe', 'pipe'] });
       let output = '', size = 0;
       const timer = setTimeout(() => child.kill(), 30000);
       child.stdout.on('data', chunk => { size += chunk.length; if (size > 128 * 1024 * 1024) child.kill(); else output += chunk; });
@@ -40,8 +43,12 @@ export class AnnotationStore {
     })().catch(error => { this.initialization = null; throw error; });
     await this.initialization;
   }
-  decode(row) { return row ? { ...JSON.parse(row.document), revision: row.revision, linkage_status: row.linkage_status, source_import_ids: JSON.parse(row.import_ids || '[]') } : null; }
-  async get(id) { await this.ready(); return this.decode((await this.run(`SELECT *, (SELECT json_group_array(import_id) FROM imports WHERE episode_id=episodes.id) AS import_ids FROM episodes WHERE id=${sql(id)};`))[0]); }
+  decode(row) { return row ? { ...row.document, revision: row.revision, linkage_status: row.linkage_status, source_import_ids: row.import_ids || [] } : null; }
+  episodes(where = '', order = '') {
+    return this.run(`SELECT coalesce(json_group_array(json_object('revision', revision, 'linkage_status', linkage_status, 'document', json(document),
+      'import_ids', (SELECT json_group_array(import_id) FROM imports WHERE episode_id=e.id))), '[]') FROM (SELECT * FROM episodes ${where} ${order}) e;`, { raw: true });
+  }
+  async get(id) { await this.ready(); return this.decode((await this.episodes(`WHERE id=${sql(id)}`))[0]); }
   async register(document, importId) {
     await this.ready();
     const d = document, now = new Date().toISOString();
@@ -78,11 +85,12 @@ export class AnnotationStore {
   }
   async list() {
     await this.ready();
-    return (await this.run('SELECT *, (SELECT json_group_array(import_id) FROM imports WHERE episode_id=episodes.id) AS import_ids FROM episodes ORDER BY patient_id,start_at,id;')).map(row => this.decode(row));
+    return (await this.episodes('', 'ORDER BY patient_id,start_at,id')).map(row => this.decode(row));
   }
   async history(id) {
     await this.ready();
-    return (await this.run(`SELECT revision,saved_at,document FROM revisions WHERE episode_id=${sql(id)} ORDER BY revision DESC;`)).map(row => ({ ...row, document: JSON.parse(row.document) }));
+    return this.run(`SELECT coalesce(json_group_array(json_object('revision', revision, 'saved_at', saved_at, 'document', json(document))), '[]')
+      FROM (SELECT * FROM revisions WHERE episode_id=${sql(id)} ORDER BY revision DESC);`, { raw: true });
   }
   async delete(id) { await this.ready(); await this.run(`BEGIN IMMEDIATE; DELETE FROM episodes WHERE id=${sql(id)}; COMMIT;`); }
 }

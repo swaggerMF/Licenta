@@ -11,6 +11,7 @@ import { carelinkRequest } from './carelink-api.js';
 import { STANDALONE } from './platform.js';
 import './styles.css';
 const TrainingLab = React.lazy(() => import('./TrainingLab.jsx'));
+const ClassifierLab = React.lazy(() => import('./ClassifierLab.jsx'));
 
 const EMPTY = [];
 const WEEKDAYS = ['Lun', 'Mar', 'Mie', 'Joi', 'Vin', 'Sâm', 'Dum'];
@@ -196,6 +197,8 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')).render(window.location.pathname.endsWith('/training.html')
+createRoot(document.getElementById('root')).render(window.location.pathname.endsWith('/classifier.html')
+  ? <React.Suspense fallback={<p role="status">Se deschide analiza clasificatorului…</p>}><ClassifierLab /></React.Suspense>
+  : window.location.pathname.endsWith('/training.html')
   ? <React.Suspense fallback={<p role="status">Se deschide laboratorul…</p>}><TrainingLab /></React.Suspense>
   : <App />);

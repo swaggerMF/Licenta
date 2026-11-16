@@ -40,8 +40,10 @@ export function DayInsights({ entries, selected, ceiling }) {
   const position = (items, origin) => items.map(e => ({ ...e, minute: (stamp(e) - origin) / 60000 }));
   function openEpisode(item) {
     setEpisode(item);
-    setWindowStart(new Date(item.start - 90 * 60000).toISOString().slice(0, 16));
-    setWindowEnd(new Date(item.start + 90 * 60000).toISOString().slice(0, 16));
+    // At least 6 h of context, centered on the episode; long episodes keep 1 h on each side.
+    const pad = Math.max(60 * 60000, (6 * 60 * 60000 - (item.end - item.start)) / 2);
+    setWindowStart(new Date(item.start - pad).toISOString().slice(0, 16));
+    setWindowEnd(new Date(item.end + pad).toISOString().slice(0, 16));
     dialog.current.showModal();
   }
   const start = Date.parse(`${windowStart}Z`), end = Date.parse(`${windowEnd}Z`);

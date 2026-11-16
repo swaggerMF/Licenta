@@ -7,3 +7,23 @@
 
 .lab-glucose-empty{padding:16px 20px;border:1px solid #d0dee8;border-radius:10px;margin:20px 0}.lab-glucose-empty p{margin:0 0 12px}
 .lab-storage{margin:20px 0;padding:16px 20px;border:1px solid #d0dee8;border-radius:10px;font-size:13px}.lab-storage code{overflow-wrap:anywhere}.lab-episode-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;padding:8px 26px 24px}.lab-episode-button{display:grid;gap:6px;text-align:left}.lab-episode-button[aria-pressed=true]{outline:2px solid #287da8;outline-offset:2px}.lab-episode-button span{font-size:12px}.lab-annotation-editor{padding:0 26px 24px}.lab-episodes{margin:24px 0}.lab-episodes .panel-heading{flex-wrap:wrap}.lab-annotation-editor code{overflow-wrap:anywhere}@media(max-width:600px){.lab-annotation-editor{padding:0 14px 20px}.lab-episode-list{padding:8px 14px 20px}}
+
+
+/* Keep day navigation within reach while reviewing the chart or an annotation. */
+.lab-annotation-count { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; margin: 16px 0; padding: 14px 18px; border: 1px solid #d0dee8; border-radius: 10px; background: #f3f8fb; }
+.lab-annotation-count-label { font-size: 14px; font-weight: 600; }
+.lab-annotation-count strong { font-size: 24px; font-variant-numeric: tabular-nums; margin-right: 6px; }
+:root[data-theme=dark] .lab-annotation-count { background: #182736; border-color: #344957; }
+.lab-day-navigation { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 10; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px 18px; margin-top: 24px; padding: 12px 16px; border: 1px solid #d0dee8; border-radius: 10px; background: #fff; box-shadow: 0 4px 18px #23425d18; }
+.lab-day-navigation > button { min-height: 44px; }
+.lab-day-navigation > button:first-child { justify-self: start; }
+.lab-day-navigation > button:last-of-type { justify-self: end; }
+.lab-day-position { font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.lab-day-navigation > small { grid-column: 1 / -1; color: #657f91; text-align: center; }
+:root[data-theme=dark] .lab-day-navigation { background: #182736; border-color: #344957; }
+:root[data-theme=dark] .lab-day-navigation > small { color: #a5bac9; }
+@media (max-width: 650px) {
+  .lab-day-navigation { grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; }
+  .lab-day-position { grid-column: 1 / -1; grid-row: 1; }
+  .lab-day-navigation > button { width: 100%; padding-inline: 8px; font-size: 12px; }
+}
