@@ -7,7 +7,7 @@ export { PROMPT_VERSION, TAXONOMY_VERSION, SYSTEM_PROMPT, hash, explanationOptio
 
 // Desktop defaults come from the environment; the Android app passes its settings explicitly.
 export class OllamaProvider extends CoreOllamaProvider {
-  constructor({ model = process.env.GLYCEMIC_MODEL, endpoint = process.env.GLYCEMIC_OLLAMA_URL || 'http://127.0.0.1:11434', fetchImpl = fetch, timeoutMs = Number(process.env.GLYCEMIC_TIMEOUT_MS || DEFAULT_MODEL_TIMEOUT_MS) } = {}) {
+  constructor({ model = process.env.GLYCEMIC_MODEL || 'gemma4:e4b', endpoint = process.env.GLYCEMIC_OLLAMA_URL || 'http://127.0.0.1:11434', fetchImpl = fetch, timeoutMs = Number(process.env.GLYCEMIC_TIMEOUT_MS || DEFAULT_MODEL_TIMEOUT_MS) } = {}) {
     super({ model, endpoint, fetchImpl, timeoutMs });
   }
 }

@@ -84,3 +84,15 @@
   .model-suggestion-tag { grid-area: 2 / 1; }
   .model-suggestions li button { grid-row: 1 / span 2; }
 }
+.episode-explanation { display: grid; gap: 10px; margin-top: 16px; padding: 14px; border: 1px solid var(--border, #dce5ec); border-radius: 8px; background: var(--surface, transparent); }
+.explanation-mode { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.explanation-body { display: grid; gap: 8px; }
+.explanation-body h4 { margin: 6px 0 0; font-size: 14px; }
+.explanation-body ul, .explanation-body ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.explanation-timeline { list-style: none; padding-left: 0 !important; }
+.explanation-timeline li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
+.explanation-minutes { color: var(--muted, #657f91); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.explanation-cite { color: var(--muted, #657f91); font-size: 12px; cursor: help; }
+.explanation-warnings { padding: 8px 12px; border-left: 4px solid #d9a400; background: rgba(217, 164, 0, .1); border-radius: 4px; }
+.explanation-facts { font-size: 13px; }
+@media (max-width: 600px) { .explanation-timeline li { grid-template-columns: 1fr; gap: 2px; } }

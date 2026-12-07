@@ -9,6 +9,7 @@ import { labelNames } from './annotation-labels.js';
 import AnnotationProposal from './AnnotationProposal.jsx';
 import AnnotationQueue from './AnnotationQueue.jsx';
 import ModelSuggestions from './ModelSuggestions.jsx';
+import EpisodeExplanation from './EpisodeExplanation.jsx';
 const certaintyNames = { UNREVIEWED: 'Încă nerevizuită', USER_CONFIRMED: 'Informație confirmată de utilizator', UNCERTAIN: 'Nesigură', UNKNOWN: 'Nu știu' };
 const causalNames = { NOT_ASSERTED: 'Nu afirm o cauză', POSSIBLE_CONTRIBUTOR: 'Posibil factor', UNKNOWN: 'Nu pot determina' };
 const identityKey = 'ted-annotation-identity-v1';
@@ -183,6 +184,7 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
           </div>
         </fieldset>
       </form>
+      <EpisodeExplanation document={document} dirty={dirty} />
     </> : <>
       {!eventId && !savedEpisodeId && <p className="carelink-help">Selectează un episod sau deschide unul din arhivă.</p>}
       {(!autoOpen || (!busy && message)) && eventId && identitySetup}

@@ -60,7 +60,11 @@ test('simple editor approves visible labels, preserves edits across modes and bl
   const approve = page.getByRole('button', { name: 'Aprobă episodul', exact: true });
   await approve.waitFor();
   assert.equal(await approve.isDisabled(), true);
-  assert.equal(await page.getByRole('checkbox').count(), 0);
+  // The simple form hides fact-review checkboxes; the only checkbox is the AI explanation mode.
+  assert.equal(await page.locator('form').getByRole('checkbox').count(), 0);
+  const explanation = page.getByRole('region', { name: 'Explicația AI a episodului' });
+  assert.equal(await explanation.getByRole('checkbox').isChecked(), false);
+  assert.equal(await explanation.getByRole('button', { name: 'Explică episodul' }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Propune adnotarea cu AI local' }).count(), 0);
   // Approve/reject review of classifier suggestions.
   await page.getByRole('region', { name: 'Sugestiile modelului' }).screenshot({ path: '/tmp/annotation-editor-suggestions.png' });

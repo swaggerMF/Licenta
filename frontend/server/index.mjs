@@ -9,6 +9,7 @@ import { configuredService } from './glycemic-ai.mjs';
 import { AnnotationService } from './annotation-service.mjs';
 import { AnnotationStore } from './annotation-store.mjs';
 import { ClassifierExperiments } from './classifier-experiments.mjs';
+import { explainEpisode } from '../src/episode-explanation.js';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -117,6 +118,12 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
         if (pathname === '/api/annotations/review-suggestion') return respond(response, 200, await annotations.reviewSuggestion(body));
         if (pathname === '/api/annotations/suggest') return respond(response, 200, await annotations.suggest(body));
         if (pathname === '/api/annotations/model-suggestions') return respond(response, 200, await experiments.suggest(await annotations.require(body.episode_id)));
+        if (pathname === '/api/annotations/explain') {
+          const document = await annotations.require(body.episode_id);
+          const proposals = await experiments.suggest(document).catch(() => null);
+          const classifierLabels = proposals?.available ? proposals.suggestions.filter(row => row.suggested).map(row => row.label) : [];
+          return respond(response, 200, await explainEpisode(annotations.provider, document, await annotations.store.list(), { advanced: body.advanced === true, classifierLabels }));
+        }
         if (pathname === '/api/annotations/history') return respond(response, 200, await annotations.history(body.episode_id));
         if (pathname === '/api/annotations/delete') return respond(response, 200, await annotations.delete(body.episode_id));
         if (pathname === '/api/annotations/export') return respond(response, 200, await annotations.export(body.source_dataset_id));

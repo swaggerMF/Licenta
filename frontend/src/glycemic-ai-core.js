@@ -180,7 +180,7 @@ export class OllamaProvider {
     this.timeoutMs = timeoutMs;
     this.modelId = model; this.endpoint = url.origin; this.fetch = fetchImpl;
   }
-  async structuredCompletion({ system, input, schema, compact = false, onMetrics }) {
+  async structuredCompletion({ system, input, schema, compact = false, onMetrics, numCtx, numPredict, maxInputBytes }) {
     try {
       const tags = await this.fetch(`${this.endpoint}/api/tags`, { signal: AbortSignal.timeout(3000), redirect: 'error' });
       await checkedResponse(tags);
@@ -189,11 +189,11 @@ export class OllamaProvider {
       if (installed.remote_host || installed.remote_model) throw new Error('local_model_required');
       const content = JSON.stringify(input);
       const inputBytes = utf8Length(content + system + JSON.stringify(schema));
-      if (inputBytes > (compact ? 12000 : 48000)) throw new Error('context_too_large');
+      if (inputBytes > (maxInputBytes ?? (compact ? 12000 : 48000))) throw new Error('context_too_large');
       const response = await this.fetch(`${this.endpoint}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs),
         body: JSON.stringify({ model: this.modelId, stream: false, think: false, keep_alive: compact ? '30m' : '10m',
-          options: { temperature: 0, num_predict: compact ? 512 : 4096, num_ctx: compact ? (inputBytes > 9000 ? 8192 : 4096) : 32768 }, format: schema,
+          options: { temperature: 0, num_predict: numPredict ?? (compact ? 512 : 4096), num_ctx: numCtx ?? (compact ? (inputBytes > 9000 ? 8192 : 4096) : 32768) }, format: schema,
           messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
       });
       await checkedResponse(response);

@@ -3,7 +3,7 @@
 /frontend/dist/
 /frontend/.cache/
 /frontend/public/data.json
-
+.gitignore
 /in.csv
 /a
 /a.out
@@ -12,3 +12,18 @@
 /frontend/.private/
 /glycemic-output/
 !IMPLEMENTATION_NOTES.md
+*.txt
+*.claude
+skills-lock.json
+# Local episode annotations and sensitive training exports
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+/annotation-exports/
+**/episodes.jsonl
+**/annotations.csv
+**/features.csv
+**/weak_labels.csv
+!frontend/docs/episode-annotations.md
+!/frontend/ml/.gitignore

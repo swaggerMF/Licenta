@@ -6,6 +6,7 @@ import { mergeEntries } from '../data.js';
 import { detectGlycemicEvents, extractEventContext } from '../glycemic.js';
 import { ClassificationService, OllamaProvider } from '../glycemic-ai-core.js';
 import { AnnotationService } from '../../server/annotation-service.mjs';
+import { explainEpisode } from '../episode-explanation.js';
 import { LocalAnnotationStore, LocalClassificationStorage } from './annotation-store.js';
 import { readAiSettings } from './ai-settings.js';
 
@@ -74,6 +75,10 @@ export function createLocalBackend({ kv, aiSettings = readAiSettings } = {}) {
         case '/api/annotations/review-suggestion': return annotations.reviewSuggestion(body);
         case '/api/annotations/suggest': return annotations.suggest(body);
         case '/api/annotations/model-suggestions': return { available: false, reason: 'Sugestiile clasificatorului sunt disponibile doar în aplicația de pe calculator.' };
+        case '/api/annotations/explain': {
+          const document = await annotations.require(body.episode_id);
+          return explainEpisode(annotations.provider, document, await annotationStore.list(), { advanced: body.advanced === true });
+        }
         case '/api/annotations/history': return annotations.history(body.episode_id);
         case '/api/annotations/delete': return annotations.delete(body.episode_id);
         case '/api/annotations/export': return annotations.export(body.source_dataset_id);
