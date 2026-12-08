@@ -47,3 +47,23 @@ export function rankSuggestions(model, features, { alternatives = 3 } = {}) {
   const suggested = ranked.filter(row => row.suggested);
   return [...suggested, ...ranked.filter(row => !row.suggested).slice(0, alternatives)];
 }
+
+// Why the model scored a label: per-feature contributions to the logit (z * weight, plus the
+// missing-value indicator), largest first. Only positive contributions push the label up.
+export function labelEvidence(model, features, label) {
+  const sub = model.version === 2 ? model.submodels[features.episode_type] : model;
+  const labels = model.version === 2 ? sub?.labels : model.labels;
+  const k = labels ? labels.indexOf(label) : -1;
+  if (k < 0 || sub.constants[k] !== null) return [];
+  const { median, mean, scale } = sub.preprocessing, n = model.features.length;
+  return model.features.map((name, j) => {
+    const value = Number.isFinite(features[name]) ? features[name] : null;
+    const z = ((value ?? median[j]) - mean[j]) / scale[j];
+    return { feature: name, value, contribution: z * sub.weights[1 + j][k] + (value === null ? sub.weights[1 + n + j][k] : 0) };
+  }).filter(row => row.contribution > 0).sort((a, b) => b.contribution - a.contribution);
+}
+
+// Suggestions plus the evidence behind each one; shared by the desktop server and Android.
+export function diagnoseEpisode(model, features, options) {
+  return rankSuggestions(model, features, options).map(row => ({ ...row, evidence: labelEvidence(model, features, row.label).slice(0, 8) }));
+}

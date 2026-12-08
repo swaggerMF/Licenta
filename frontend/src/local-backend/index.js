@@ -6,9 +6,20 @@ import { mergeEntries } from '../data.js';
 import { detectGlycemicEvents, extractEventContext } from '../glycemic.js';
 import { ClassificationService, OllamaProvider } from '../glycemic-ai-core.js';
 import { AnnotationService } from '../../server/annotation-service.mjs';
-import { explainEpisode } from '../episode-explanation.js';
+import { explainEpisode, ephemeralDocument } from '../episode-explanation.js';
 import { LocalAnnotationStore, LocalClassificationStorage } from './annotation-store.js';
 import { readAiSettings } from './ai-settings.js';
+import bundledClassifier from '../../models/episode-classifier.json' with { type: 'json' };
+import { diagnoseEpisode } from '../classifier-model.js';
+import { classifierFeatures } from '../../server/classifier-features.mjs';
+
+// The versioned classifier (npm run model:publish) is the main source of the cause in explanations.
+// Evaluation participants get no proposals, as on the desktop server; personal episodes are only scored.
+function classify(document, { allowReserved = false } = {}) {
+  const { model, validation_patients: validation = [], reserved_patients: reserved = [] } = bundledClassifier;
+  if (!allowReserved && (document.source_dataset_id === 'carelink_personal' || [...validation, ...reserved].includes(document.patient_id))) return [];
+  try { return diagnoseEpisode(model, classifierFeatures(document)); } catch { return []; }
+}
 
 const MAX_CSV_CHARS = 20 * 1024 * 1024;
 const UNSUPPORTED = 'Sincronizarea automată CareLink are nevoie de calculator (browser Playwright). Pe telefon exportă CSV-ul din CareLink și folosește „Importă CSV”.';
@@ -77,7 +88,7 @@ export function createLocalBackend({ kv, aiSettings = readAiSettings } = {}) {
         case '/api/annotations/model-suggestions': return { available: false, reason: 'Sugestiile clasificatorului sunt disponibile doar în aplicația de pe calculator.' };
         case '/api/annotations/explain': {
           const document = await annotations.require(body.episode_id);
-          return explainEpisode(annotations.provider, document, await annotationStore.list(), { advanced: body.advanced === true });
+          return explainEpisode(annotations.provider, document, await annotationStore.list(), { advanced: body.advanced === true, classifier: classify(document) });
         }
         case '/api/annotations/history': return annotations.history(body.episode_id);
         case '/api/annotations/delete': return annotations.delete(body.episode_id);
@@ -89,6 +100,14 @@ export function createLocalBackend({ kv, aiSettings = readAiSettings } = {}) {
       const event = detectGlycemicEvents(body.entries).events.find(e => e.event_id === body.event_id);
       if (!event) throw new Error('Confirmed event not found');
       return glycemic.classify(extractEventContext(body.entries, event));
+    }
+    if (!get && path === '/api/glycemic/explain') {
+      if (!validClassifyEntries(body.entries)) throw new Error('Invalid entries');
+      const event = detectGlycemicEvents(body.entries).events.find(e => e.event_id === body.event_id);
+      if (!event) throw new Error('Confirmed event not found');
+      const documents = await annotationStore.list();
+      const document = ephemeralDocument(extractEventContext(body.entries, event), documents);
+      return explainEpisode(annotations.provider, document, documents, { advanced: body.advanced === true, classifier: classify(document, { allowReserved: true }) });
     }
     if (!get && path === '/api/glycemic/review') return { review: await glycemic.review(body) };
     throw new Error('Rută inexistentă.');

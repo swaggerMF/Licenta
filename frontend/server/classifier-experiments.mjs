@@ -2,13 +2,14 @@ import { readdir, readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { episodeFeatures } from './annotation-export.mjs';
-import { bolusCurveFeatures } from './classifier-features.mjs';
-import { rankSuggestions } from '../src/classifier-model.js';
+import { classifierFeatures } from './classifier-features.mjs';
+import { diagnoseEpisode } from '../src/classifier-model.js';
 
 // Must match EXTERNAL_TEST_DATASETS in frontend/ml/classifier.py.
 export const EXTERNAL_TEST_DATASETS = ['carelink_personal'];
 
+// Models routed by episode type; the newest completed run of either kind is used.
+export const PER_TYPE_SETS = ['per-type', 'per-type-signals'];
 const defaultDirectory = fileURLToPath(new URL('../.private/classifier-experiments/', import.meta.url));
 // Versioned copy of one chosen run (npm run model:publish), used when no local run exists,
 // e.g. right after cloning the repository on another machine.
@@ -78,7 +79,7 @@ export class ClassifierExperiments {
   async suggestionModel() {
     const { runs } = await this.list();
     for (const report of runs) {
-      if (report.feature_set !== 'per-type') continue;
+      if (!PER_TYPE_SETS.includes(report.feature_set)) continue;
       try {
         const directory = this.runPath(report.run_id);
         const model = await this.json(path.join(directory, 'model.json'));
@@ -88,22 +89,22 @@ export class ClassifierExperiments {
     if (!this.bundledModel) return null;
     try {
       const { model, ...report } = await this.json(this.bundledModel);
-      if (report.feature_set === 'per-type' && model?.version === 2) return { report, model };
+      if (PER_TYPE_SETS.includes(report.feature_set) && model?.version === 2) return { report, model };
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     return null;
   }
-  async suggest(document) {
+  async suggest(document, { allowReserved = false } = {}) {
     const found = await this.suggestionModel();
     if (!found) return { available: false, reason: 'Nu există încă un model antrenat. Rulează python3 frontend/ml/experiments.py.' };
     const { report, model } = found;
     // Evaluation participants are labeled without model suggestions, otherwise the
     // benchmark would measure agreement with the model instead of model quality.
-    if (EXTERNAL_TEST_DATASETS.includes(document.source_dataset_id)
-      || [...report.validation_patients, ...report.reserved_patients].includes(document.patient_id)) {
+    if (!allowReserved && (EXTERNAL_TEST_DATASETS.includes(document.source_dataset_id)
+      || [...report.validation_patients, ...report.reserved_patients].includes(document.patient_id))) {
       return { available: false, reason: 'Participant rezervat pentru evaluare: adnotează fără sugestii ale modelului.' };
     }
-    const features = { ...episodeFeatures(document), ...bolusCurveFeatures(document) };
+    const features = classifierFeatures(document);
     return { available: true, run_id: report.run_id, created_at: report.created_at,
-      train_episodes: report.train_episodes, suggestions: rankSuggestions(model, features) };
+      train_episodes: report.train_episodes, suggestions: diagnoseEpisode(model, features) };
   }
 }

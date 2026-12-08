@@ -1,3 +1,5 @@
+import { episodeFeatures } from './annotation-export.mjs';
+import { episodeTimeline, relevantSignals, SIGNAL_CODES } from '../src/episode-timeline.js';
 // Retrospective curve descriptors, never estimates of the actual meal time.
 const minute = at => Date.parse(`${at}Z`) / 60000;
 const finite = value => Number.isFinite(value);
@@ -113,4 +115,19 @@ export function bolusCurveFeatures(document) {
   }
   if (result.post_bolus_return_within_30_240m === null && covered) result.post_bolus_return_within_30_240m = 0;
   return result;
+}
+
+// Rule signals (episode-timeline.js) as 0/1 inputs: the classifier learns from the reviewed
+// labels how much each rule counts and how rules combine, instead of trusting hand-set thresholds.
+export const SIGNAL_FEATURES = SIGNAL_CODES.map(code => `signal_${code.toLowerCase()}`);
+export function signalFeatures(document) {
+  let codes;
+  try { codes = new Set(relevantSignals(episodeTimeline(document.context)).map(row => row.code)); }
+  catch { return Object.fromEntries(SIGNAL_FEATURES.map(name => [name, null])); }
+  return Object.fromEntries(SIGNAL_CODES.map((code, i) => [SIGNAL_FEATURES[i], codes.has(code) ? 1 : 0]));
+}
+
+// Every input the classifier can use; the model picks its own subset by name (model.features).
+export function classifierFeatures(document) {
+  return { ...episodeFeatures(document), ...bolusCurveFeatures(document), ...signalFeatures(document) };
 }

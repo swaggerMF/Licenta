@@ -1,5 +1,17 @@
 # Local episode classifier
 
+## Default model since 2026-12-07: per type + rule signals (`per-type-signals`)
+
+`python3 frontend/ml/experiments.py` now trains `--feature-set per-type-signals`: the per-type model
+below plus 12 binary inputs, one per rule signal from `src/episode-timeline.js` (`SIGNAL_CODES`,
+e.g. `signal_late_bolus`, `signal_too_much_insulin`). The rules encode the labeling rubric; the
+classifier learns from the reviewed labels how much each rule counts. Same benchmark (`de2db19c913d`,
+176 training / 25 validation episodes): macro-F1 0.30 → 0.37, micro-F1 0.55 → 0.61, exact match
+0.08 → 0.16, top-1 0.64, top-3 0.96 → 0.92. The classifier is the main source of the cause in AI
+explanations (`src/episode-explanation.js`): its proposals plus the inputs that pushed each score up
+(`labelEvidence` in `src/classifier-model.js`, worded by `src/classifier-evidence.js`). The published
+model is bundled into the Android app as well.
+
 ## Default model: one per episode type, tuned thresholds (`per-type`)
 
 `python3 frontend/ml/experiments.py` now trains `--feature-set per-type` by default:

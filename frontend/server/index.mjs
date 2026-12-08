@@ -9,7 +9,7 @@ import { configuredService } from './glycemic-ai.mjs';
 import { AnnotationService } from './annotation-service.mjs';
 import { AnnotationStore } from './annotation-store.mjs';
 import { ClassifierExperiments } from './classifier-experiments.mjs';
-import { explainEpisode } from '../src/episode-explanation.js';
+import { explainEpisode, ephemeralDocument } from '../src/episode-explanation.js';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -120,9 +120,9 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
         if (pathname === '/api/annotations/model-suggestions') return respond(response, 200, await experiments.suggest(await annotations.require(body.episode_id)));
         if (pathname === '/api/annotations/explain') {
           const document = await annotations.require(body.episode_id);
-          const proposals = await experiments.suggest(document).catch(() => null);
-          const classifierLabels = proposals?.available ? proposals.suggestions.filter(row => row.suggested).map(row => row.label) : [];
-          return respond(response, 200, await explainEpisode(annotations.provider, document, await annotations.store.list(), { advanced: body.advanced === true, classifierLabels }));
+          // The classifier is the main source of the cause; validation/reserved participants still get no suggestions.
+        const proposals = await experiments.suggest(document).catch(() => null);
+          return respond(response, 200, await explainEpisode(annotations.provider, document, await annotations.store.list(), { advanced: body.advanced === true, classifier: proposals?.available ? proposals.suggestions : [] }));
         }
         if (pathname === '/api/annotations/history') return respond(response, 200, await annotations.history(body.episode_id));
         if (pathname === '/api/annotations/delete') return respond(response, 200, await annotations.delete(body.episode_id));
@@ -135,6 +135,18 @@ export function createAppServer({ connector = configuredCareLinkClient(), parseC
         if (!event) throw new Error('Confirmed event not found');
         const context = extractEventContext(body.entries, event);
         return respond(response, 200, await glycemic.classify(context));
+      }
+      if (request.method === 'POST' && pathname === '/api/glycemic/explain') {
+        // Personal CareLink episode: explained directly from the loaded data, never stored as an annotation.
+        const body = await readJson(request);
+        if (!Array.isArray(body.entries) || body.entries.length > 100000 || body.entries.some(e => !e || typeof e !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '') || !/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(e.time || ''))) throw new Error('Invalid entries');
+        const event = detectGlycemicEvents(body.entries).events.find(e => e.event_id === body.event_id);
+        if (!event) throw new Error('Confirmed event not found');
+        const documents = await annotations.store.list();
+        const document = ephemeralDocument(extractEventContext(body.entries, event), documents);
+        // Scoring only for the explanation: no label is proposed for annotation, so the test set stays independent.
+        const proposals = await experiments.suggest(document, { allowReserved: true }).catch(() => null);
+        return respond(response, 200, await explainEpisode(annotations.provider, document, documents, { advanced: body.advanced === true, classifier: proposals?.available ? proposals.suggestions : [] }));
       }
       if (request.method === 'POST' && pathname === '/api/glycemic/review') {
         return respond(response, 200, { review: await glycemic.review(await readJson(request)) });

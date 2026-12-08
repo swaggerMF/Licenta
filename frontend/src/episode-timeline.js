@@ -153,22 +153,29 @@ export function episodeTimeline(context, { reversal = 20, maxGap = 10, minPlatea
   const minutesInZone = Object.fromEntries(GLUCOSE_ZONES.map(zone => [zone.code, 0]));
   for (const run of segments) for (let i = 1; i < run.length; i++) minutesInZone[glucoseZone(run[i - 1].value).code] += run[i].min - run[i - 1].min;
   return {
+    onset_at: event.start_at,
     episode: { type: event.type, duration_minutes: Math.round(event.duration_minutes),
       extreme_glucose: event.type === 'HYPO' ? event.min_glucose : event.max_glucose,
       end_min: Math.round(minute(event.end_at) - onset) },
     window: { from_min: points[0]?.min ?? null, to_min: points.at(-1)?.min ?? null },
-    phases, crossings, gaps, treatments: treatments(observations, onset, points),
+    points, phases, crossings, gaps, treatments: treatments(observations, onset, points),
     peak: pick((a, b) => a > b), nadir: pick((a, b) => a < b), minutes_in_zone: minutesInZone,
   };
 }
 
 const signed = value => `${value > 0 ? '+' : ''}${value}`;
-const at = value => `min ${signed(value)}`;
+// Device clock time (HH:MM) of a minute relative to onset; other days are marked explicitly.
+export function clockAt(timeline, offset) {
+  const onset = Date.parse(`${timeline.onset_at}Z`), value = new Date(onset + offset * 60000).toISOString();
+  const days = Math.round((Date.parse(`${value.slice(0, 10)}T00:00:00Z`) - Date.parse(`${timeline.onset_at.slice(0, 10)}T00:00:00Z`)) / 86400000);
+  return `${value.slice(11, 16)}${days === 0 ? '' : days === 1 ? ' (ziua următoare)' : days === -1 ? ' (ziua anterioară)' : ` (${signed(days)} zile)`}`;
+}
 const zoneName = code => GLUCOSE_ZONES.find(zone => zone.code === code).ro;
 const TREND = { RISE: 'creștere', FALL: 'scădere', STABLE: 'stabil' };
 
-// Romanian fact list with stable IDs ([F1], [F2], ...) that generated text must cite.
+// Romanian fact list with stable IDs ([F1], [F2], ...) for citations; times are clock times.
 export function timelineFacts(timeline) {
+  const at = offset => clockAt(timeline, offset);
   const rows = [];
   for (const p of timeline.phases) {
     const zones = p.start_zone === p.end_zone ? zoneName(p.start_zone) : `din ${zoneName(p.start_zone)} în ${zoneName(p.end_zone)}`;
@@ -193,8 +200,143 @@ export function timelineFacts(timeline) {
 
 export function timelineText(timeline) {
   const e = timeline.episode;
-  const head = `Episod ${e.type}, minutul 0 = debutul episodului, durata ${e.duration_minutes} min (se termină la ${at(e.end_min)}), `
-    + `${e.type === 'HYPO' ? 'minim' : 'maxim'} ${e.extreme_glucose} mg/dL.`;
+  const head = `Episod ${e.type}: debut la ${clockAt(timeline, 0)}, sfârșit la ${clockAt(timeline, e.end_min)} (${e.duration_minutes} min), `
+    + `${e.type === 'HYPO' ? 'minim' : 'maxim'} ${e.extreme_glucose} mg/dL. Orele sunt ale dispozitivului.`;
   const zones = Object.entries(timeline.minutes_in_zone).filter(([, m]) => m > 0).map(([code, m]) => `${zoneName(code)}: ${m} min`).join('; ');
   return [head, `Timp pe zone în fereastră: ${zones}.`, ...timelineFacts(timeline).map(f => `[${f.id}] ${f.text}`)].join('\n');
+}
+
+// --- Readable story and per-meal analysis (deterministic, shown to the user as is) ---
+const VERB = { RISE: 'crește', FALL: 'scade', STABLE: 'stabilă' };
+const trendWord = delta => delta === null ? '' : delta >= 20 ? `în creștere (+${delta} în 30 min)` : delta <= -20 ? `în scădere (${delta} în 30 min)` : 'stabilă';
+
+// Meals: recorded carbs with the bolus recorded within 15 min; boluses alone are corrections.
+export function mealAnalysis(timeline) {
+  const points = timeline.points.filter(p => p.value !== null);
+  // REPLACE-BG sometimes repeats the same carbohydrate record; keep one per time and value.
+  const carbs = timeline.treatments.filter((t, i, all) => t.kind === 'CARBS' && all.findIndex(o => o.kind === 'CARBS' && o.min === t.min && o.value === t.value) === i);
+  const boluses = timeline.treatments.filter(t => t.kind === 'BOLUS');
+  const used = new Set();
+  const rows = [];
+  for (const meal of carbs) {
+    const bolus = boluses.filter(b => !used.has(b) && Math.abs(b.min - meal.min) <= 15).sort((a, b) => Math.abs(a.min - meal.min) - Math.abs(b.min - meal.min))[0];
+    if (bolus) used.add(bolus);
+    rows.push({ kind: 'MEAL', min: bolus ? Math.min(meal.min, bolus.min) : meal.min, carbs_g: meal.value, carbs_unit_verified: meal.unit_verified, bolus_u: bolus?.value ?? null });
+  }
+  for (const bolus of boluses.filter(b => !used.has(b))) rows.push({ kind: 'CORRECTION', min: bolus.min, carbs_g: null, bolus_u: bolus.value });
+  rows.sort((a, b) => a.min - b.min);
+  return rows.map((row, i) => {
+    const next = rows[i + 1]?.min ?? Infinity;
+    const near = (t, tol = 10) => points.filter(p => Math.abs(p.min - t) <= tol).sort((a, b) => Math.abs(a.min - t) - Math.abs(b.min - t))[0]?.value ?? null;
+    const start = near(row.min), before = near(row.min - 30);
+    // Look up to 5 h ahead (rapid insulin action), but stop at the next meal/bolus so effects are not mixed.
+    const horizon = Math.min(row.min + 300, next);
+    const after = points.filter(p => p.min > row.min && p.min <= horizon);
+    const peak = after.length ? after.reduce((a, b) => b.value > a.value ? b : a) : null;
+    const low = after.length ? after.reduce((a, b) => b.value < a.value ? b : a) : null;
+    const hypo = after.find(p => p.value < 70) ?? null;
+    const at3h = row.min + 180 <= horizon ? near(row.min + 180, 15) : null;
+    return { ...row, at: clockAt(timeline, row.min), ratio_g_per_u: row.carbs_g && row.bolus_u ? Math.round(row.carbs_g / row.bolus_u * 10) / 10 : null,
+      glucose_at: start, delta_previous_30m: start !== null && before !== null ? start - before : null,
+      observed_until: horizon === Infinity ? null : clockAt(timeline, horizon), next_treatment_within_4h: next < row.min + 300,
+      peak: peak && start !== null && peak.value - start >= 15 ? { value: peak.value, at: clockAt(timeline, peak.min), after_min: peak.min - row.min } : null,
+      low: low && start !== null && start - low.value >= 15 ? { value: low.value, at: clockAt(timeline, low.min), after_min: low.min - row.min } : null,
+      hypo_at: hypo ? clockAt(timeline, hypo.min) : null, glucose_3h: at3h };
+  });
+}
+
+export function mealText(meal) {
+  const head = meal.kind === 'MEAL'
+    ? `${meal.at} masă ${meal.carbs_g} g${meal.bolus_u ? ` + bolus ${meal.bolus_u} U (1 U la ${meal.ratio_g_per_u} g)` : ', fără bolus înregistrat'}`
+    : `${meal.at} bolus ${meal.bolus_u} U fără carbohidrați (corecție)`;
+  const parts = [meal.glucose_at === null ? 'glicemia necunoscută' : `glicemia ${meal.glucose_at}${meal.delta_previous_30m === null ? '' : `, ${trendWord(meal.delta_previous_30m)}`}`];
+  if (meal.peak) parts.push(`urcă până la ${meal.peak.value} la ${meal.peak.at} (după ${meal.peak.after_min} min)`);
+  if (meal.low) parts.push(`coboară până la ${meal.low.value} la ${meal.low.at} (după ${meal.low.after_min} min)`);
+  if (meal.hypo_at) parts.push(`hipoglicemie de la ${meal.hypo_at}`);
+  if (meal.glucose_3h !== null) parts.push(`după 3 h: ${meal.glucose_3h} (${signed(meal.glucose_3h - meal.glucose_at)} față de bolus)`);
+  if (meal.next_treatment_within_4h) parts.push(`urmărit doar până la ${meal.observed_until}, când urmează altă masă sau alt bolus`);
+  return `${head}: ${parts.join('; ')}.`;
+}
+
+// Short chronological lines for people: phases plus treatments, without minor threshold flicker.
+export function episodeStory(timeline) {
+  const lines = [];
+  for (const p of timeline.phases) {
+    if (p.to_min - p.from_min < 15 && Math.abs(p.end_glucose - p.start_glucose) < 30) continue;
+    const span = `${clockAt(timeline, p.from_min)}–${clockAt(timeline, p.to_min)}`;
+    const inside = timeline.crossings.filter(c => c.min > p.from_min && c.min <= p.to_min && /intră|revine/.test(c.text)).sort((a, b) => a.min - b.min);
+    const marks = inside.map(c => `${c.text.replace(/ \(.*\)$/, '').replace('intră în ', '').replace('revine în țintă', 'în țintă')} de la ${clockAt(timeline, c.min)}`);
+    const text = p.trend === 'STABLE' ? `stabilă, ${p.min_glucose}–${p.max_glucose} mg/dL` : `${VERB[p.trend]} de la ${p.start_glucose} la ${p.end_glucose} mg/dL`;
+    lines.push({ min: p.from_min, at: span, text: marks.length ? `${text} (${marks.join(', ')})` : text });
+  }
+  for (const meal of mealAnalysis(timeline)) {
+    const what = meal.kind === 'MEAL' ? `masă ${meal.carbs_g} g${meal.bolus_u ? ` + bolus ${meal.bolus_u} U` : ', fără bolus'}` : `bolus de corecție ${meal.bolus_u} U`;
+    lines.push({ min: meal.min, at: meal.at, text: `${what}${meal.glucose_at === null ? '' : `, glicemia ${meal.glucose_at} ${trendWord(meal.delta_previous_30m)}`.trimEnd()}`, treatment: true });
+  }
+  for (const g of timeline.gaps) if (g.to_min - g.from_min >= 20) lines.push({ min: g.from_min, at: `${clockAt(timeline, g.from_min)}–${clockAt(timeline, g.to_min)}`, text: 'lipsesc date CGM' });
+  return lines.sort((a, b) => a.min - b.min || (b.treatment ? 1 : 0) - (a.treatment ? 1 : 0)).map(({ at, text, treatment }) => ({ at, text, treatment: Boolean(treatment) }));
+}
+
+// Rule-based interpretations (the labeling rubric applied by code). The language model explains
+// these; it is not asked to discover them, which a small model does unreliably.
+export const SIGNAL_CODES = ['NO_BOLUS', 'LATE_BOLUS', 'BOLUS_AT_LOW', 'TOO_MUCH_INSULIN', 'SPIKE_THEN_LOW', 'EARLY_BOLUS', 'TOO_LITTLE_INSULIN',
+  'GOOD_DOSE_SPIKE', 'HYPO_MEAL_LATE_BOLUS', 'HYPO_TREATMENT_RISE', 'UNRECORDED_RISE', 'STACKED_INSULIN'];
+// Signals that can bear on the episode itself: from 4 h before onset to 1 h after it ends.
+export function relevantSignals(timeline) {
+  return episodeSignals(timeline).filter(row => row.min >= -240 && row.min <= timeline.episode.end_min + 60);
+}
+export function episodeSignals(timeline) {
+  const meals = mealAnalysis(timeline), at = m => clockAt(timeline, m), signals = [];
+  for (const m of meals.filter(row => row.kind === 'MEAL' && row.glucose_at !== null)) {
+    const what = `masa de la ${m.at} (${m.carbs_g} g${m.bolus_u ? `, ${m.bolus_u} U` : ''})`;
+    const bigRise = Boolean(m.peak && m.peak.value - m.glucose_at >= 40);
+    // A fall from a high start is expected (the bolus includes a correction); only a fall to < 100 counts.
+    const fellBelow = Boolean(m.hypo_at || (m.low && m.low.value < 100 && m.glucose_at - m.low.value >= 30));
+    if (!m.bolus_u) signals.push({ code: 'NO_BOLUS', min: m.min, text: `Pentru ${what} nu e înregistrat niciun bolus.` });
+    if (m.delta_previous_30m !== null && m.delta_previous_30m >= 20) signals.push({ code: 'LATE_BOLUS', min: m.min, label: 'BOLUS_AFTER_MEAL',
+      text: `La ${m.at} glicemia urca deja când s-a dat bolusul (+${m.delta_previous_30m} mg/dL în 30 min): bolusul a fost dat după începutul mesei.` });
+    if (m.bolus_u && m.glucose_at < 90) signals.push({ code: 'BOLUS_AT_LOW', min: m.min, text: `Bolusul de la ${m.at} a fost dat cu glicemia la ${m.glucose_at} mg/dL, aproape de hipoglicemie.` });
+    if (m.bolus_u && fellBelow && !bigRise) signals.push({ code: 'TOO_MUCH_INSULIN', min: m.min, label: 'CARBOHYDRATE_OVERESTIMATION',
+      text: `După ${what} glicemia a coborât de la ${m.glucose_at} la ${m.low.value} mg/dL (${m.low.at})${m.hypo_at ? `, cu hipoglicemie de la ${m.hypo_at}` : ''}, fără să urce: insulina a fost prea multă pentru masă (carbohidrați supraestimați sau raport prea mare).` });
+    const spikeThenLow = Boolean(m.bolus_u && bigRise && m.low && m.low.after_min > m.peak.after_min && (m.hypo_at || m.low.value < 80));
+    if (spikeThenLow) signals.push({ code: 'SPIKE_THEN_LOW', min: m.min, label: 'CARBOHYDRATE_OVERESTIMATION',
+      text: `După ${what} glicemia a urcat la ${m.peak.value} (${m.peak.at}), apoi a coborât sub nivelul de la bolus, la ${m.low.value} (${m.low.at})${m.hypo_at ? `, cu hipoglicemie de la ${m.hypo_at}` : ''}: insulina totală a fost prea multă; vârful arată că insulina a acționat după carbohidrați (bolus prea târziu sau masă rapidă).` });
+    if (m.bolus_u && m.peak && m.peak.value - m.glucose_at >= 20 && m.low && m.low.after_min <= 60 && m.low.after_min < m.peak.after_min && m.glucose_at - m.low.value >= 20) signals.push({ code: 'EARLY_BOLUS', min: m.min, label: 'BOLUS_BEFORE_MEAL',
+      text: `După bolusul de la ${m.at} glicemia a scăzut întâi (${m.low.value} la ${m.low.at}) și abia apoi a urcat: bolus dat prea devreme sau masă întârziată.` });
+    if (m.glucose_3h !== null && !m.hypo_at && (m.glucose_3h > 180 || m.glucose_3h - m.glucose_at >= 50)) signals.push({ code: 'TOO_LITTLE_INSULIN', min: m.min, label: 'CARBOHYDRATE_UNDERESTIMATION',
+      text: `La 3 ore după ${what} glicemia era încă ${m.glucose_3h} mg/dL (${signed(m.glucose_3h - m.glucose_at)} față de bolus): insulina a fost prea puțină pentru masă (carbohidrați subestimați).` });
+    if (bigRise && !spikeThenLow && m.glucose_3h !== null && !m.hypo_at && Math.abs(m.glucose_3h - m.glucose_at) <= 30) signals.push({ code: 'GOOD_DOSE_SPIKE', min: m.min, label: 'TRANSIENT_POST_MEAL_HYPER',
+      text: `După ${what} glicemia a urcat la ${m.peak.value} (${m.peak.at}) și în 3 ore a revenit aproape de nivelul de la bolus (${m.glucose_3h}): doza a fost potrivită; vârful ține de momentul bolusului.` });
+  }
+  // Rises of >= 50 mg/dL without a meal recorded around their start.
+  for (const p of timeline.phases.filter(row => row.trend === 'RISE' && row.end_glucose - row.start_glucose >= 50 && row.start_glucose < 180)) {
+    if (meals.some(m => m.kind === 'MEAL' && m.min >= p.from_min - 45 && m.min <= p.from_min + 20)) continue;
+    // A meal recorded 20-75 min after the rise began: eaten first, bolus later (not an unrecorded meal).
+    // From a hypo the window is shorter: beyond 45 min a separate hypo treatment is more likely.
+    const fromHypo = p.start_glucose < 70;
+    const lateRecord = meals.find(m => m.kind === 'MEAL' && m.min > p.from_min + 20 && m.min <= p.from_min + (fromHypo ? 45 : 75));
+    if (lateRecord && fromHypo) {
+      signals.push({ code: 'HYPO_MEAL_LATE_BOLUS', label: 'BOLUS_AFTER_MEAL', min: p.from_min,
+        text: `Creșterea de la ${at(p.from_min)} pornește din hipoglicemie (${p.start_glucose} mg/dL), iar masa de la ${lateRecord.at} (${lateRecord.carbs_g} g${lateRecord.bolus_u ? `, ${lateRecord.bolus_u} U` : ''}) e înregistrată după ${lateRecord.min - p.from_min} min: probabil masa a corectat și hipoglicemia, cu bolusul dat după ce glicemia urca deja. Datele nu arată dacă s-au luat și carbohidrați separat pentru hipoglicemie.` });
+      continue;
+    }
+    if (lateRecord) {
+      if (!signals.some(row => row.code === 'LATE_BOLUS' && row.min === lateRecord.min)) signals.push({ code: 'LATE_BOLUS', label: 'BOLUS_AFTER_MEAL', min: lateRecord.min,
+        text: `Glicemia a început să urce la ${at(p.from_min)}, iar masa și bolusul au fost înregistrate abia la ${lateRecord.at} (după ${lateRecord.min - p.from_min} min): bolusul a fost dat după începutul mesei.` });
+      continue;
+    }
+    const later = meals.filter(m => m.kind === 'MEAL' && m.min > p.from_min + 20 && m.min < p.to_min);
+    const added = later.length ? `; pe parcurs s-a adăugat ${later.map(m => `masa de la ${m.at} (${m.carbs_g} g${m.bolus_u ? `, ${m.bolus_u} U` : ''})`).join(' și ')}` : '';
+    if (p.start_glucose < 70) signals.push({ code: 'HYPO_TREATMENT_RISE', min: p.from_min, label: p.end_glucose > 180 ? 'SUSPECTED_HYPO_OVERCORRECTION_HYPER' : undefined,
+      text: `Creșterea de la ${at(p.from_min)} pornește din hipoglicemie (${p.start_glucose} mg/dL) înainte de vreo masă înregistrată: carbohidrați luați pentru hipoglicemie, neînregistrați${p.end_glucose > 180 ? `, probabil prea mulți (ajunge la ${p.end_glucose} la ${at(p.to_min)})` : ''}${added}.` });
+    else signals.push({ code: 'UNRECORDED_RISE', min: p.from_min, label: 'UNRECORDED_MEAL',
+      text: `Creșterea de la ${at(p.from_min)} (${p.start_glucose} → ${p.end_glucose} mg/dL) nu are o masă înregistrată la început: masă sau gustare nedeclarată${added}.` });
+  }
+  // Several boluses in the 4 h before a hypoglycemia: insulin on board adds up.
+  for (const c of timeline.crossings.filter(row => row.direction === 'DOWN' && row.text.startsWith('intră în hipoglicemie ('))) {
+    const recent = timeline.treatments.filter(t => t.kind === 'BOLUS' && t.min < c.min && t.min >= c.min - 240);
+    if (recent.length >= 2) signals.push({ code: 'STACKED_INSULIN', min: c.min, label: 'SUSPECTED_RESIDUAL_INSULIN_HYPO',
+      text: `Înaintea hipoglicemiei de la ${at(c.min)} s-au dat ${recent.length} bolusuri în 4 ore (${recent.map(t => `${t.value} U la ${at(t.min)}`).join(', ')}): insulina activă s-a cumulat.` });
+  }
+  return signals.sort((a, b) => a.min - b.min);
 }

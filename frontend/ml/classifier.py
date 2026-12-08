@@ -29,6 +29,12 @@ BOLUS_CURVE_FEATURES = PRE_BOLUS_FEATURES + [
     'post_bolus_end_delta_240m', 'post_bolus_hypo_observed_240m',
     'post_bolus_additional_bolus_count_240m', 'post_bolus_recorded_carbs_count_240m']
 
+# Rule signals from src/episode-timeline.js (SIGNAL_CODES), 0/1 per episode.
+SIGNAL_FEATURES = ['signal_' + c.lower() for c in [
+    'NO_BOLUS', 'LATE_BOLUS', 'BOLUS_AT_LOW', 'TOO_MUCH_INSULIN', 'SPIKE_THEN_LOW', 'EARLY_BOLUS', 'TOO_LITTLE_INSULIN',
+    'GOOD_DOSE_SPIKE', 'HYPO_MEAL_LATE_BOLUS', 'HYPO_TREATMENT_RISE', 'UNRECORDED_RISE', 'STACKED_INSULIN']]
+SIGNAL_MODEL_FEATURES = BOLUS_CURVE_FEATURES + SIGNAL_FEATURES
+
 
 # Vlad's own CareLink episodes are the external test set: never trained on, never suggested.
 EXTERNAL_TEST_DATASETS = {'carelink_personal'}
@@ -100,6 +106,7 @@ def predict(model, x):
 EPISODE_TYPES = ['HYPER', 'HYPO']
 # Stored in canonical rows/supplements, but used for routing, never as a numeric input.
 PER_TYPE_FEATURES = BOLUS_CURVE_FEATURES + ['episode_type']
+PER_TYPE_SIGNAL_FEATURES = SIGNAL_MODEL_FEATURES + ['episode_type']
 MIN_SUPPORT = 3
 # With fewer positives the out-of-fold F1 curve is noise (e.g. 3 positives tuned a 0.05
 # threshold that fired on most HYPER episodes); such labels keep the 0.5 default.
@@ -173,11 +180,11 @@ def tune_thresholds(rows, labels, features=BOLUS_CURVE_FEATURES, min_support=MIN
     return thresholds
 
 
-def train_per_type(rows, labels, min_support=MIN_SUPPORT):
-    return {'version': 2, 'kind': 'per-episode-type', 'features': BOLUS_CURVE_FEATURES,
+def train_per_type(rows, labels, min_support=MIN_SUPPORT, features=BOLUS_CURVE_FEATURES):
+    return {'version': 2, 'kind': 'per-episode-type', 'features': features,
             'labels': labels, 'min_support': min_support,
-            'thresholds': tune_thresholds(rows, labels, BOLUS_CURVE_FEATURES, min_support),
-            **fit_per_type(rows, labels, BOLUS_CURVE_FEATURES, min_support)}
+            'thresholds': tune_thresholds(rows, labels, features, min_support),
+            **fit_per_type(rows, labels, features, min_support)}
 
 
 def score_rows(model, rows):
@@ -268,7 +275,7 @@ def main():
     args = parser.parse_args()
     if args.predict:
         model = json.loads((args.output / 'model.json').read_text())
-        if model['version'] not in [1, 2] or model['features'] not in [FEATURES, PRE_BOLUS_FEATURES, BOLUS_CURVE_FEATURES]:
+        if model['version'] not in [1, 2] or model['features'] not in [FEATURES, PRE_BOLUS_FEATURES, BOLUS_CURVE_FEATURES, SIGNAL_MODEL_FEATURES]:
             raise ValueError('Incompatible model feature schema.')
         rows = json.loads(args.predict.read_text())
         scores = score_rows(model, rows)

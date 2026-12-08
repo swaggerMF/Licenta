@@ -184,7 +184,7 @@ export default function EpisodeAnnotation({ entries, eventId, sourceFormat, part
           </div>
         </fieldset>
       </form>
-      <EpisodeExplanation document={document} dirty={dirty} />
+      <EpisodeExplanation body={{ episode_id: document.episode_id }} resetKey={document.episode_id} dirty={dirty} />
     </> : <>
       {!eventId && !savedEpisodeId && <p className="carelink-help">Selectează un episod sau deschide unul din arhivă.</p>}
       {(!autoOpen || (!busy && message)) && eventId && identitySetup}

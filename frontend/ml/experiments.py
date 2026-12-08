@@ -7,10 +7,13 @@ from pathlib import Path
 import uuid
 
 import numpy as np
-from classifier import (ROOT, FEATURES, PRE_BOLUS_FEATURES, BOLUS_CURVE_FEATURES, PER_TYPE_FEATURES, read_rows,
+from classifier import (ROOT, FEATURES, PRE_BOLUS_FEATURES, BOLUS_CURVE_FEATURES, PER_TYPE_FEATURES, PER_TYPE_SIGNAL_FEATURES,
+                        SIGNAL_MODEL_FEATURES, read_rows,
                         matrix, fit, predict, metrics, train_per_type, score_rows, decisions, ranking)
 
-EXTENDED = {'pre-bolus': PRE_BOLUS_FEATURES, 'bolus-curve': BOLUS_CURVE_FEATURES, 'per-type': PER_TYPE_FEATURES}
+EXTENDED = {'pre-bolus': PRE_BOLUS_FEATURES, 'bolus-curve': BOLUS_CURVE_FEATURES, 'per-type': PER_TYPE_FEATURES,
+            'per-type-signals': PER_TYPE_SIGNAL_FEATURES}
+PER_TYPE_SETS = {'per-type': BOLUS_CURVE_FEATURES, 'per-type-signals': SIGNAL_MODEL_FEATURES}
 
 
 def digest(value):
@@ -91,8 +94,8 @@ def evaluate(rows, manifest, feature_set='baseline', supplement=None):
     labels = manifest['labels']
     target = lambda data: np.array([[int(l in r['labels']) for l in labels] for r in data])
     y_train, y_val = target(training), target(validation)
-    if feature_set == 'per-type':
-        model = {**train_per_type(training, labels), 'training_snapshot_sha256': digest(training)}
+    if feature_set in PER_TYPE_SETS:
+        model = {**train_per_type(training, labels, features=PER_TYPE_SETS[feature_set]), 'training_snapshot_sha256': digest(training)}
         protocol = ('fixed validation; one model per episode type; labels with <%d positives per type not modeled; '
                     'per-label thresholds from leave-one-participant-out on training only; L2=0.1' % model['min_support'])
     else:
@@ -162,7 +165,7 @@ def run(rows, manifest, output, feature_set='baseline'):
     report.update(run_id=run_id, created_at=datetime.now(timezone.utc).isoformat())
     sources = {name: (Path(__file__).parent / name).read_text()
                for name in ['classifier.py', 'experiments.py']}
-    for name in ['scripts/classifier-data.mjs', 'server/annotation-export.mjs', 'server/classifier-features.mjs']:
+    for name in ['scripts/classifier-data.mjs', 'server/annotation-export.mjs', 'server/classifier-features.mjs', 'src/episode-timeline.js']:
         sources[name] = (ROOT / name).read_text()
     report['implementation_sha256'] = digest(sources)
     previous = [r for r in history(output) if r['benchmark_sha256'] == report['benchmark_sha256']]
@@ -186,8 +189,8 @@ def main():
     parser.add_argument('--validation-patient', action='append', default=[])
     parser.add_argument('--reserve-patient', action='append', default=[])
     parser.add_argument('--history', action='store_true')
-    parser.add_argument('--feature-set', choices=['baseline', 'pre-bolus', 'bolus-curve', 'per-type'], default='per-type',
-                        help='Per episode type with tuned thresholds (default), bolus curve, pre-bolus or original baseline')
+    parser.add_argument('--feature-set', choices=['baseline', 'pre-bolus', 'bolus-curve', 'per-type', 'per-type-signals'], default='per-type-signals',
+                        help='Per type with rule signals (default), per episode type with tuned thresholds (default), bolus curve, pre-bolus or original baseline')
     parser.add_argument('--benchmark', help='Benchmark JSON filename within output directory')
     parser.add_argument('--activate', action='store_true', help='Use this benchmark for subsequent default runs')
     args = parser.parse_args()

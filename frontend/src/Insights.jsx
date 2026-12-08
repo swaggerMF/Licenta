@@ -4,6 +4,8 @@ import GlycemicAnalysis from './GlycemicAnalysis.jsx';
 import { detectGlycemicEvents, eventDays } from './glycemic.js';
 import { isAutomaticInsulinTotal, dayAt, glucoseReadings, stamp, summary, timeAt } from './analytics.js';
 const DAY = 86400000;
+const HOUR = 3600000;
+const MAX_WINDOW_HOURS = 24;
 const format = value => value == null ? '—' : `${value.toFixed(1)}%`;
 function RangeBar({ data }) {
   const parts = [['low', 'Sub 70', data.low], ['ok', 'În interval', data.tir], ['high', 'Peste 180', data.high]];
@@ -28,8 +30,8 @@ export function RangeSummary({ entries, selected }) {
 }
 export function DayInsights({ entries, selected, ceiling }) {
   const [episode, setEpisode] = useState(null);
-  const [windowStart, setWindowStart] = useState('');
-  const [windowEnd, setWindowEnd] = useState('');
+  // Chart window around the episode, in epoch ms; extended an hour at a time.
+  const [chartWindow, setChartWindow] = useState(null);
   const dialog = useRef(null);
   const base = Date.parse(`${selected}T00:00:00Z`);
   const readings = useMemo(() => glucoseReadings(entries), [entries]);
@@ -42,12 +44,17 @@ export function DayInsights({ entries, selected, ceiling }) {
     setEpisode(item);
     // At least 6 h of context, centered on the episode; long episodes keep 1 h on each side.
     const pad = Math.max(60 * 60000, (6 * 60 * 60000 - (item.end - item.start)) / 2);
-    setWindowStart(new Date(item.start - pad).toISOString().slice(0, 16));
-    setWindowEnd(new Date(item.end + pad).toISOString().slice(0, 16));
+    setChartWindow({ start: item.start - pad, end: item.end + pad, initialStart: item.start - pad, initialEnd: item.end + pad });
     dialog.current.showModal();
   }
-  const start = Date.parse(`${windowStart}Z`), end = Date.parse(`${windowEnd}Z`);
-  const validWindow = Number.isFinite(start) && Number.isFinite(end) && end > start;
+  const start = chartWindow?.start, end = chartWindow?.end;
+  const validWindow = Boolean(chartWindow);
+  const extend = (field, hours) => setChartWindow(w => {
+    const next = { ...w, [field]: w[field] + hours * HOUR };
+    return next.end - next.start <= MAX_WINDOW_HOURS * HOUR ? next : w;
+  });
+  const span = validWindow ? (end - start) / HOUR : 0;
+  const windowLabel = at => `${dayAt(at) === dayAt(episode.start) ? '' : `${dayAt(at).slice(5)} `}${timeAt(at)}`;
   const windowEvents = validWindow ? treatments.filter(e => stamp(e) >= start && stamp(e) <= end) : [];
   return <>
     <Metrics entries={daily} />
@@ -68,6 +75,13 @@ export function DayInsights({ entries, selected, ceiling }) {
         </details>;
       })}</div> : <p className="episode-empty">Nu există date pentru această zi.</p>}
     </section>
-    <dialog ref={dialog} className="carelink-dialog episode-dialog"><div className="carelink-heading"><h2>{episode?.type === 'high' ? 'Episod de glicemie ridicată' : 'Episod de glicemie scăzută'}</h2><button className="secondary-button" onClick={() => dialog.current.close()}>Închide</button></div>{episode && <><p>Debut: {timeAt(episode.start)} · Nivel {episode.level} · {episode.min}–{episode.max} mg/dL</p><GlycemicAnalysis key={episode.id} entries={entries} eventId={episode.id} /><div className="insight-controls"><label>Început fereastră <input type="datetime-local" value={windowStart} onChange={e => setWindowStart(e.target.value)} /></label><label>Sfârșit fereastră <input type="datetime-local" value={windowEnd} onChange={e => setWindowEnd(e.target.value)} /></label></div>{validWindow ? <><Chart key={`${start}-${end}`} entries={position(readings.filter(e => stamp(e) >= start && stamp(e) <= end), start)} ceiling={ceiling} endMinute={(end - start) / 60000} treatments={position(windowEvents, start)} labelAt={minute => `${dayAt(start + minute * 60000).slice(5)} ${timeAt(start + minute * 60000)}`} /></> : <p role="alert">Sfârșitul trebuie să fie după începutul ferestrei.</p>}</>}</dialog>
+    <dialog ref={dialog} className="carelink-dialog episode-dialog"><div className="carelink-heading"><h2>{episode?.type === 'high' ? 'Episod de glicemie ridicată' : 'Episod de glicemie scăzută'}</h2><button className="secondary-button" onClick={() => dialog.current.close()}>Închide</button></div>{episode && <><p>Debut: {timeAt(episode.start)} · Nivel {episode.level} · {episode.min}–{episode.max} mg/dL</p>{validWindow && <><div className="episode-window" role="group" aria-label="Fereastra graficului">
+      <button type="button" className="text-button" disabled={span + 1 > MAX_WINDOW_HOURS} onClick={() => extend('start', -1)}>‹ +1 h înainte</button>
+      <span>{windowLabel(start)} – {windowLabel(end)}</span>
+      <button type="button" className="text-button" disabled={span + 1 > MAX_WINDOW_HOURS} onClick={() => extend('end', 1)}>+1 h după ›</button>
+      {(start !== chartWindow.initialStart || end !== chartWindow.initialEnd) && <button type="button" className="text-button" onClick={() => setChartWindow(w => ({ ...w, start: w.initialStart, end: w.initialEnd }))}>Resetează</button>}
+    </div>
+    <Chart key={`${start}-${end}`} entries={position(readings.filter(e => stamp(e) >= start && stamp(e) <= end), start)} ceiling={ceiling} endMinute={(end - start) / 60000} treatments={position(windowEvents, start)} labelAt={minute => `${dayAt(start + minute * 60000).slice(5)} ${timeAt(start + minute * 60000)}`} /></>}
+    <GlycemicAnalysis key={episode.id} entries={entries} eventId={episode.id} /></>}</dialog>
   </>;
 }

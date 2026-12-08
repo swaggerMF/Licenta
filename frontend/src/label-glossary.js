@@ -7,7 +7,7 @@ export const LABEL_GLOSSARY = Object.freeze({
   UNRECORDED_MEAL: 'Creștere de tip masă fără carbohidrați înregistrați: masă sau gustare nedeclarată, de obicei fără bolus.',
   BOLUS_AT_MEAL_START: 'Bolusul a fost dat la începutul mesei, fără așteptare; creșterea apare la 15–30 de minute după bolus și rămâne moderată.',
   BOLUS_BEFORE_MEAL: 'Bolusul a fost dat cu mult înainte de masă (sau masa a întârziat); glicemia scade după bolus înainte să crească, cu risc de hipoglicemie înainte de masă.',
-  BOLUS_AFTER_MEAL: 'Bolusul a fost dat după ce masa începuse (glicemia urca deja la bolus); urmează un vârf rapid după masă. Este o problemă de moment al bolusului, nu neapărat de doză.',
+  BOLUS_AFTER_MEAL: 'Bolusul a fost dat prea târziu față de masă: odată cu masa, fără timp de așteptare, sau după ce masa începuse; urmează un vârf rapid după masă. Este o problemă de moment al bolusului, nu de doză: soluția e bolusul mai devreme, nu mai puțină insulină.',
   MULTIPLE_BOLUSES: 'Mai multe bolusuri în intervalul relevant (mese succesive sau corecții); efectele insulinei se suprapun.',
   SUSPECTED_INFUSION_ISSUE: 'Hiperglicemie prelungită care nu răspunde la bolusurile de corecție; suspiciune de problemă la setul de infuzie, cateter sau insulină.',
   SUSPECTED_RESIDUAL_INSULIN_HYPO: 'Hipoglicemie produsă de insulina încă activă de la bolusuri anterioare (insulină la bord).',

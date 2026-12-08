@@ -1,15 +1,15 @@
 // Copies one trained per-type run into frontend/models/ so the model is versioned in git.
-// Usage: npm run model:publish [-- <run_id>]   (default: newest completed per-type run)
+// Usage: npm run model:publish [-- <run_id>]   (default: newest completed per-type or per-type-signals run)
 // Only weights, thresholds and the participant split are kept; training rows,
 // predictions and validation inputs stay in .private/.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ClassifierExperiments, defaultBundledModel } from '../server/classifier-experiments.mjs';
+import { ClassifierExperiments, defaultBundledModel, PER_TYPE_SETS } from '../server/classifier-experiments.mjs';
 
 const experiments = new ClassifierExperiments(undefined, null);
 const requested = process.argv[2];
 const { runs } = await experiments.list();
-const report = runs.find(r => r.feature_set === 'per-type' && (!requested || r.run_id === requested));
+const report = runs.find(r => PER_TYPE_SETS.includes(r.feature_set) && (!requested || r.run_id === requested));
 if (!report) {
   console.error(requested ? `Nu există o rulare per-type cu id-ul ${requested}.` : 'Nu există nicio rulare per-type. Rulează python3 frontend/ml/experiments.py.');
   process.exit(1);
